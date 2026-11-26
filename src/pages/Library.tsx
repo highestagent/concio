@@ -3,7 +3,7 @@ import {NanoChip, NetworkChip} from '../components/Chips';
 import {Icon} from '../components/Icon';
 import {Thumb} from '../components/Thumb';
 import {VERIFIED} from '../data/catalog';
-import type {Figure} from '../data/types';
+import type {Figure, Subject} from '../data/types';
 import {buildFigure, BuildRefused, type BuildStep} from '../lib/build';
 import {importPdfFile} from '../lib/pdf';
 import {removePdfDoc, useAllNotes, usePdfDocs} from '../lib/pdfStore';
@@ -25,6 +25,8 @@ const STEPS: {key: BuildStep | 'save'; label: string}[] = [
 
 type Build = {topic: string; step: BuildStep} | null;
 
+const SUBJECTS: Subject[] = ['Chemistry', 'Biology', 'Physics', 'Earth science', 'Engineering', 'Math'];
+
 export function Library({go}: {go(to: string): void}) {
   const mine = useUserFigures();
   const docs = usePdfDocs();
@@ -33,6 +35,29 @@ export function Library({go}: {go(to: string): void}) {
   const [topic, setTopic] = useState('');
   const [build, setBuild] = useState<Build>(null);
   const [error, setError] = useState<{kind: 'input' | 'refused' | 'failed'; message: string} | null>(null);
+  const [subjectFilter, setSubjectFilter] = useState<Subject | 'All'>('All');
+  const [query, setQuery] = useState('');
+
+  const subjectCounts = useMemo(() => {
+    const counts: Record<string, number> = {All: VERIFIED.length};
+    for (const s of SUBJECTS) counts[s] = 0;
+    for (const f of VERIFIED) counts[f.subject] = (counts[f.subject] ?? 0) + 1;
+    return counts;
+  }, []);
+
+  const filteredVerified = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return VERIFIED.filter((f) => {
+      if (subjectFilter !== 'All' && f.subject !== subjectFilter) return false;
+      if (!q) return true;
+      return (
+        f.title.toLowerCase().includes(q) ||
+        f.caption.toLowerCase().includes(q) ||
+        f.subject.toLowerCase().includes(q) ||
+        f.parts.some((p) => p.name.toLowerCase().includes(q))
+      );
+    });
+  }, [subjectFilter, query]);
 
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -168,13 +193,59 @@ export function Library({go}: {go(to: string): void}) {
               <h2 id="verified-title">Verified figures</h2>
               <span className="mono caption">Checked by a person · ships with the app</span>
             </div>
-            <ul className="plates">
-              {VERIFIED.map((f) => (
-                <li key={f.id}>
-                  <PlateCard figure={f} result={results[f.id]} />
-                </li>
-              ))}
-            </ul>
+            <div className="shelf__controls">
+              <div className="subject-filters" role="group" aria-label="Filter by subject">
+                {(['All', ...SUBJECTS] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="filter-pill"
+                    aria-pressed={subjectFilter === s}
+                    onClick={() => setSubjectFilter(s)}
+                  >
+                    <span>{s}</span>
+                    <span className="filter-pill__count">{subjectCounts[s] ?? 0}</span>
+                  </button>
+                ))}
+              </div>
+              <search className="shelf__search">
+                <label htmlFor="figure-search" className="sr-only">
+                  Filter verified figures
+                </label>
+                <input
+                  id="figure-search"
+                  type="search"
+                  value={query}
+                  placeholder="Filter figures…"
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </search>
+            </div>
+            {filteredVerified.length === 0 ? (
+              <div className="shelf__empty">
+                <p className="muted" style={{margin: 0}}>
+                  No figures match that filter.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => {
+                    setSubjectFilter('All');
+                    setQuery('');
+                  }}
+                >
+                  Reset filter
+                </button>
+              </div>
+            ) : (
+              <ul className="plates">
+                {filteredVerified.map((f) => (
+                  <li key={f.id}>
+                    <PlateCard figure={f} result={results[f.id]} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
 

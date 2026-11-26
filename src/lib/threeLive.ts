@@ -25,8 +25,19 @@ export interface EditSceneResult {
   error?: string;
 }
 
+export interface ThreeLiveViewerMesh {
+  name: string;
+  transform: Float32Array;
+}
+
 export interface ThreeLiveElement extends HTMLElement {
   executeScript(script: string): Promise<void>;
+  loadModel?(data: ArrayBuffer | string): Promise<void>;
+  viewer?: {
+    meshes: ThreeLiveViewerMesh[];
+    updateMeshTransforms(transforms: Map<string, Float32Array>): void;
+    render(): void;
+  };
   selectedMeshes?: string[];
   aiProvider?: ThreeLiveAIProvider;
   editScene?(instruction: string, options?: Record<string, unknown>): Promise<EditSceneResult>;
@@ -130,7 +141,7 @@ ${script}
 `;
 }
 
-const separationFactor = (v: number) => Math.max(0, Math.min(1, v)) * 1.2;
+export const separationFactor = (v: number) => Math.max(0, Math.min(1, v)) * 1.2;
 
 /** Moves a callout anchor the same way `composeScript` moves meshes. */
 export function separatedAnchor(

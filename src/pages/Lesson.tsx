@@ -21,21 +21,28 @@ export function Lesson({figure}: {figure: Figure}) {
   );
   const [separateInput, setSeparateInput] = useState(0);
   const [separate, setSeparate] = useState(0);
+  const [isolate, setIsolate] = useState(false);
+  const [sliceAxis, setSliceAxis] = useState<'off' | 'x' | 'y' | 'z'>('off');
+  const [slicePos, setSlicePos] = useState(0);
 
   // Re-running the scene is cheap but not free: settle the slider first.
   useEffect(() => {
-    const t = window.setTimeout(() => setSeparate(separateInput / 100), 140);
+    const t = window.setTimeout(() => setSeparate(separateInput / 100), figure.modelUrl ? 16 : 140);
     return () => window.clearTimeout(t);
-  }, [separateInput]);
+  }, [separateInput, figure.modelUrl]);
 
-  const hidden = useMemo(
-    () => (figure.layers ?? []).filter((l) => !layersOn[l.label]).flatMap((l) => l.meshes),
-    [figure.layers, layersOn],
-  );
+  const hidden = useMemo(() => {
+    const layerHidden = (figure.layers ?? []).filter((l) => !layersOn[l.label]).flatMap((l) => l.meshes);
+    if (!isolate || !selected) return layerHidden;
+    const isolated = figure.parts.filter((p) => p.id !== selected).flatMap((p) => p.meshes);
+    return Array.from(new Set([...layerHidden, ...isolated]));
+  }, [figure.layers, figure.parts, layersOn, isolate, selected]);
+
+  const quizzing = mode === 'quiz';
+  const sectionPlane = quizzing || sliceAxis === 'off' ? 'none' : `${sliceAxis}:${slicePos}`;
 
   const part = figure.parts.find((p) => p.id === selected) ?? null;
   const quiz = useQuiz(figure);
-  const quizzing = mode === 'quiz';
   const hasQuiz = (figure.questions?.length ?? 0) > 0;
   const {answerTap} = quiz;
   const onPickPart = useCallback(
@@ -110,6 +117,7 @@ export function Lesson({figure}: {figure: Figure}) {
             selectedPartId={quizzing ? quiz.highlight : selected}
             // Labels would give the answers away during a quiz.
             showLabels={quizzing ? false : showLabels}
+            sectionPlane={sectionPlane}
             onToggleLabels={() => setShowLabels((v) => !v)}
             onPickPart={onPickPart}
             onLoaded={onLoaded}
@@ -131,6 +139,47 @@ export function Lesson({figure}: {figure: Figure}) {
                 onChange={(e) => setSeparateInput(Number(e.target.value))}
               />
               <div className="ruler" aria-hidden="true" />
+            </div>
+            <div className="slice-bar">
+              <div className="slice-bar__head">
+                <span className="slice-bar__label">
+                  <Icon name="slice" size={15} />
+                  Cross-section
+                </span>
+                <div className="slice-axes" role="group" aria-label="Cross-section axis">
+                  {(['off', 'x', 'y', 'z'] as const).map((ax) => (
+                    <button
+                      key={ax}
+                      type="button"
+                      className="slice-btn"
+                      aria-pressed={sliceAxis === ax}
+                      onClick={() => {
+                        setSliceAxis(ax);
+                        if (ax === 'off') setSlicePos(0);
+                      }}
+                    >
+                      {ax === 'off' ? 'Off' : ax.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {sliceAxis !== 'off' && (
+                <div className="slice-bar__slider">
+                  <label htmlFor="slice-pos" className="sr-only">
+                    Slice position along {sliceAxis.toUpperCase()} axis
+                  </label>
+                  <input
+                    id="slice-pos"
+                    type="range"
+                    min={-1.8}
+                    max={1.8}
+                    step={0.05}
+                    value={slicePos}
+                    onChange={(e) => setSlicePos(Number(e.target.value))}
+                  />
+                  <span className="mono caption">{slicePos.toFixed(2)}</span>
+                </div>
+              )}
             </div>
             {figure.layers && figure.layers.length > 0 && (
               <fieldset className="toggles">
@@ -165,7 +214,20 @@ export function Lesson({figure}: {figure: Figure}) {
           <section className="panel panel--tight" aria-labelledby="parts-title">
             <div className="panel__head" style={{padding: '0 4px 4px'}}>
               <h2 id="parts-title">Parts</h2>
-              <span className="mono caption">{figure.parts.length}</span>
+              <div className="parts__tools">
+                <button
+                  type="button"
+                  className="isolate-btn"
+                  aria-pressed={isolate}
+                  disabled={!part}
+                  title={part ? 'Show only the selected part' : 'Select a part to isolate'}
+                  onClick={() => setIsolate((v) => !v)}
+                >
+                  <Icon name="focus" size={14} />
+                  Isolate
+                </button>
+                <span className="mono caption">{figure.parts.length}</span>
+              </div>
             </div>
             <ol className="parts">
               {figure.parts.map((p, i) => (

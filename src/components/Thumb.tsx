@@ -1,5 +1,10 @@
 import type {Figure} from '../data/types';
 import {Icon} from './Icon';
+import {BIOLOGY_ART} from './thumbs/biology';
+import {EARTH_ART} from './thumbs/earth';
+import {ENGINEERING_ART} from './thumbs/engineering';
+import {MATH_ART} from './thumbs/math';
+import {PHYSICS_ART} from './thumbs/physics';
 
 /** Line-drawn plate thumbnails for the verified figures; snapshots for generated ones. */
 export function Thumb({figure}: {figure: Figure}) {
@@ -141,4 +146,9 @@ const ART: Record<string, React.ReactNode> = {
       <circle cx="160" cy="84" r="5" fill="#101614" />
     </>
   ),
+  ...BIOLOGY_ART,
+  ...PHYSICS_ART,
+  ...EARTH_ART,
+  ...ENGINEERING_ART,
+  ...MATH_ART,
 };

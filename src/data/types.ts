@@ -37,6 +37,8 @@ export interface Figure {
   verified: boolean;
   /** Scene code run after the scene kit in the three-live sandbox. */
   script: string;
+  /** Optional binary glTF (.glb) model URL loaded directly instead of `script`. */
+  modelUrl?: string;
   parts: Part[];
   /** Layer toggles: label -> mesh keys. */
   layers?: {label: string; meshes: string[]}[];

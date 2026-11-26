@@ -75,6 +75,18 @@ const paths = {
   minus: <path d="M5 12h14" />,
   chevronLeft: <path d="M15 6l-6 6 6 6" />,
   chevronRight: <path d="M9 6l6 6-6 6" />,
+  slice: (
+    <>
+      <circle cx="12" cy="12" r="8" strokeDasharray="3 2" />
+      <path d="M3 12h18" />
+    </>
+  ),
+  focus: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;

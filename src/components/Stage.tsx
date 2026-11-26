@@ -4,6 +4,7 @@ import {boundsByNodeName, centerOf, meshMatches, type Box, type Vec3} from '../l
 import {
   composeScript,
   separatedAnchor,
+  separationFactor,
   STAGE_CAPABILITIES,
   whenThreeLiveReady,
   type MeshClickDetail,
@@ -17,6 +18,7 @@ interface StageProps {
   separate: number;
   selectedPartId: string | null;
   showLabels: boolean;
+  sectionPlane?: string;
   onToggleLabels(): void;
   onPickPart(partId: string | null): void;
   /** Called after each successful load with the stage element. */
@@ -41,6 +43,7 @@ export function Stage({
   separate,
   selectedPartId,
   showLabels,
+  sectionPlane,
   onToggleLabels,
   onPickPart,
   onLoaded,
@@ -51,6 +54,7 @@ export function Stage({
   // Geometry of the unseparated figure: anchors and the separation center.
   const [info, setInfo] = useState<SceneInfo | null>(null);
   const loadedFigure = useRef<string | null>(null);
+  const baseTransforms = useRef<Map<string, Float32Array>>(new Map());
   const zoom = useRef(0.75);
 
   const partOfMesh = useMemo(() => {
@@ -59,20 +63,95 @@ export function Stage({
 
   const center: Vec3 = info?.center ?? [0, 0, 0];
   const script = useMemo(
-    () => composeScript(figure.script, {hide: hidden, separate, center, generated: !figure.verified}),
+    () =>
+      figure.modelUrl
+        ? ''
+        : composeScript(figure.script, {hide: hidden, separate, center, generated: !figure.verified}),
     // center only matters once separation is in use
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [figure.script, hidden, separate, info?.center.join(',')],
+    [figure.modelUrl, figure.script, hidden, separate, info?.center.join(',')],
   );
 
   // A new figure starts with a fresh camera and fresh geometry info.
   useEffect(() => {
     setInfo(null);
     loadedFigure.current = null;
+    baseTransforms.current.clear();
     ref.current?.setAttribute('camera-orbit', figure.cameraOrbit ?? DEFAULT_ORBIT);
-  }, [figure.id, figure.cameraOrbit]);
+  }, [figure.id, figure.modelUrl, figure.cameraOrbit]);
+
+  // Binary .glb load path (loaded once per figure; transforms handle layers & separation at 60 fps).
+  useEffect(() => {
+    if (!figure.modelUrl) return;
+    let cancelled = false;
+    const el = ref.current;
+    if (!el) return;
+    setStatus({kind: 'loading'});
+    whenThreeLiveReady()
+      .then(async () => {
+        const res = await fetch(figure.modelUrl!);
+        if (!res.ok) throw new Error(`Could not load 3D model (${res.status}).`);
+        const buffer = await res.arrayBuffer();
+        if (cancelled) return;
+        if (!el.loadModel) throw new Error('three-live GLB loader is unavailable.');
+        await el.loadModel(buffer);
+        if (cancelled) return;
+        baseTransforms.current.clear();
+        for (const m of el.viewer?.meshes ?? []) {
+          baseTransforms.current.set(m.name, new Float32Array(m.transform));
+        }
+        loadedFigure.current = figure.id;
+        const gltf = el.getLoadedModel?.()?.gltf;
+        if (gltf) {
+          const {nodes, all} = boundsByNodeName(gltf as Parameters<typeof boundsByNodeName>[0]);
+          setInfo({meshNames: [...nodes.keys()], boxes: nodes, center: all ? centerOf(all) : [0, 0, 0]});
+          zoom.current = zoomFor(all);
+        }
+        frame(el, zoom.current);
+        setStatus({kind: 'ready'});
+        onLoaded?.(el);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setStatus({kind: 'error', message: err instanceof Error ? err.message : String(err)});
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [figure.id, figure.modelUrl]);
+
+  // 60 fps layer hiding + explosion for loaded .glb models.
+  useEffect(() => {
+    if (!figure.modelUrl || !info) return;
+    const viewer = ref.current?.viewer;
+    if (!viewer) return;
+    const k = separationFactor(separate);
+    const map = new Map<string, Float32Array>();
+    for (const m of viewer.meshes) {
+      if (hidden.some((key) => meshMatches(m.name, key))) {
+        map.set(m.name, new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]));
+        continue;
+      }
+      const base = baseTransforms.current.get(m.name);
+      const mat = base ? new Float32Array(base) : new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+      if (k > 0) {
+        const box = info.boxes.get(m.name);
+        if (box) {
+          const mc = centerOf(box);
+          mat[12] += (mc[0] - center[0]) * k;
+          mat[13] += (mc[1] - center[1]) * k;
+          mat[14] += (mc[2] - center[2]) * k;
+        }
+      }
+      map.set(m.name, mat);
+    }
+    viewer.updateMeshTransforms(map);
+    viewer.render();
+  }, [figure.modelUrl, hidden, separate, info, center]);
 
   useEffect(() => {
+    if (figure.modelUrl) return;
     let cancelled = false;
     const el = ref.current;
     if (!el) return;
@@ -189,6 +268,7 @@ export function Stage({
         shadow-softness="1"
         outline-selected=""
         outline-color="#F04A0E"
+        section-plane={sectionPlane ?? 'none'}
         selected-mesh={selectedMeshes[0] ?? ''}
         aria-label={`3D figure: ${figure.title}. Drag to rotate, scroll to zoom, tap a part to select it.`}
       >
