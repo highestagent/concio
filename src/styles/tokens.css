@@ -1,0 +1,61 @@
+/*
+ * Bench design tokens.
+ * Color rule: orange (signal) = what you are focused on, blue (probe) = the AI
+ * speaking, ink = everything else. Model colors follow science conventions and
+ * never reuse interface colors for meaning.
+ */
+:root {
+  /* Ground and surfaces */
+  --vellum: #f2f4f1;
+  --sheet: #ffffff;
+  --rule: #d3dad6;
+  --rule-soft: #e3e8e5;
+  --grid: #edf0ee;
+
+  /* Ink (text) */
+  --ink: #101614; /* AAA on vellum */
+  --ink-2: #46514d; /* AAA on vellum */
+  --ink-3: #5f6a66; /* AA on vellum */
+
+  /* Signal: focus and selection */
+  --signal: #f04a0e; /* non-text only (3:1) */
+  --signal-ink: #b33305; /* orange text, AAA */
+
+  /* Probe: the AI's voice */
+  --probe: #2440e6;
+  --probe-ink: #1b2fa8;
+  --probe-tint: #e6eafe;
+
+  /* Type */
+  --font-display: 'Archivo', system-ui, sans-serif;
+  --font-text: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+
+  /* Scale 1.25 */
+  --t-12: 0.75rem;
+  --t-14: 0.875rem;
+  --t-16: 1rem;
+  --t-20: 1.25rem;
+  --t-25: 1.5625rem;
+  --t-31: 1.9375rem;
+  --t-39: 2.4375rem;
+  --t-49: 3.0625rem;
+
+  /* 8 px rhythm */
+  --s-4: 4px;
+  --s-8: 8px;
+  --s-12: 12px;
+  --s-16: 16px;
+  --s-24: 24px;
+  --s-32: 32px;
+  --s-48: 48px;
+  --s-64: 64px;
+
+  --r-control: 4px;
+  --r-panel: 12px;
+  --target: 44px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 160ms;
+  --t-med: 280ms;
+}

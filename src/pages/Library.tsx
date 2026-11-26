@@ -1,0 +1,238 @@
+import {useState, type FormEvent} from 'react';
+import {NanoChip, NetworkChip} from '../components/Chips';
+import {Icon} from '../components/Icon';
+import {Thumb} from '../components/Thumb';
+import {VERIFIED} from '../data/catalog';
+import type {Figure} from '../data/types';
+import {buildFigure, BuildRefused, type BuildStep} from '../lib/build';
+import {removeFigure, saveFigure, useQuizResults, useUserFigures, type QuizResult} from '../lib/store';
+import {formatScore} from '../components/Quiz';
+
+const SUGGESTIONS = [
+  'Ammonia molecule and its lone pair',
+  'Diamond crystal structure',
+  'Carbon dioxide: why it is linear',
+  'Magnetic field around a bar magnet',
+];
+
+const STEPS: {key: BuildStep | 'save'; label: string}[] = [
+  {key: 'plan', label: 'Lesson plan: parts, notes, facts'},
+  {key: 'scene', label: 'Writing the 3D scene'},
+  {key: 'check', label: 'Checking geometry, repairing once if needed'},
+];
+
+type Build = {topic: string; step: BuildStep} | null;
+
+export function Library({go}: {go(to: string): void}) {
+  const mine = useUserFigures();
+  const results = useQuizResults();
+  const [topic, setTopic] = useState('');
+  const [build, setBuild] = useState<Build>(null);
+  const [error, setError] = useState<{kind: 'input' | 'refused' | 'failed'; message: string} | null>(null);
+
+  async function onBuild(e: FormEvent) {
+    e.preventDefault();
+    const text = topic.trim();
+    if (!text) {
+      setError({kind: 'input', message: 'Describe what you want to see first.'});
+      return;
+    }
+    if (build) return;
+    setError(null);
+    setBuild({topic: text, step: 'plan'});
+    try {
+      const figure = await buildFigure(text, (step) => setBuild({topic: text, step}));
+      saveFigure(figure);
+      setTopic('');
+      go(`/fig/${figure.id}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setError({kind: err instanceof BuildRefused ? 'refused' : 'failed', message});
+    } finally {
+      setBuild(null);
+    }
+  }
+
+  const stepIndex = build ? (build.step === 'repair' ? 2 : STEPS.findIndex((s) => s.key === build.step)) : -1;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar__left">
+          <a href="#/" className="wordmark">
+            Concio
+          </a>
+        </div>
+        <div className="topbar__right">
+          <NetworkChip />
+          <NanoChip />
+        </div>
+      </header>
+
+      <main className="library">
+        <div className="library__main">
+          <section aria-labelledby="ask-title" className="ask-hero">
+            <h1 id="ask-title" className="hero-title">
+              What do you want to see?
+            </h1>
+            <form className="ask-box" onSubmit={onBuild} noValidate>
+              <label htmlFor="topic" className="ask-box__label">
+                Describe a STEM concept with a shape
+              </label>
+              <textarea
+                id="topic"
+                rows={2}
+                value={topic}
+                placeholder="How does a p orbital differ from an s orbital?"
+                onChange={(e) => {
+                  setTopic(e.target.value);
+                  if (error?.kind === 'input') setError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                aria-invalid={error?.kind === 'input' ? true : undefined}
+                aria-describedby={error ? 'build-error' : 'build-note'}
+                disabled={!!build}
+              />
+              <div className="ask-box__row">
+                <div className="suggestions" aria-label="Suggestions">
+                  {SUGGESTIONS.map((s) => (
+                    <button key={s} type="button" className="suggestion" onClick={() => setTopic(s)} disabled={!!build}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+                <button type="submit" className="btn btn--primary" disabled={!!build}>
+                  {build ? 'Building…' : 'Build figure'}
+                  <Icon name="arrowRight" />
+                </button>
+              </div>
+            </form>
+            {error ? (
+              <p id="build-error" role="alert" className={`build-error build-error--${error.kind}`}>
+                {error.kind === 'refused' ? <strong>Can’t build that one. </strong> : null}
+                {error.kind === 'failed' ? <strong>The build didn’t finish. </strong> : null}
+                {error.message}
+              </p>
+            ) : (
+              <p id="build-note" className="caption">
+                Figures are built once in the cloud with Gemini, checked for broken geometry, then saved so you can study them
+                offline.
+              </p>
+            )}
+          </section>
+
+          <section aria-labelledby="verified-title" className="shelf">
+            <div className="shelf__head">
+              <h2 id="verified-title">Verified figures</h2>
+              <span className="mono caption">Checked by a person · ships with the app</span>
+            </div>
+            <ul className="plates">
+              {VERIFIED.map((f) => (
+                <li key={f.id}>
+                  <PlateCard figure={f} result={results[f.id]} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+
+        <aside className="library__aside" aria-label="Your study">
+          {build && (
+            <section className="panel" aria-live="polite" aria-labelledby="building-title">
+              <div className="panel__head">
+                <h2 id="building-title">Building now</h2>
+                <span className="chip chip--cloud">
+                  <Icon name="cloud" size={14} />
+                  Cloud · Gemini
+                </span>
+              </div>
+              <strong>{build.topic}</strong>
+              <ol className="steps">
+                {STEPS.map((s, i) => (
+                  <li key={s.key} className={i < stepIndex ? 'is-done' : i === stepIndex ? 'is-active' : ''}>
+                    {i < stepIndex ? (
+                      <span className="steps__icon steps__icon--done" role="img" aria-label="Done">
+                        <Icon name="check" size={16} strokeWidth={2.4} />
+                      </span>
+                    ) : (
+                      <span className={`steps__icon ${i === stepIndex ? 'steps__icon--active' : ''}`} aria-hidden="true" />
+                    )}
+                    {i === 2 && build.step === 'repair' ? 'Repairing the scene' : s.label}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          <section aria-labelledby="yours-title" className="yours">
+            <div className="shelf__head">
+              <h2 id="yours-title">Your figures</h2>
+              {mine.length > 0 && <span className="mono caption">{mine.length}</span>}
+            </div>
+            {mine.length === 0 ? (
+              <p className="caption">Figures you build appear here. Try one of the suggestions.</p>
+            ) : (
+              <ul className="yours__list">
+                {mine.map((f) => (
+                  <li key={f.id} className="yours__item">
+                    <a href={`#/fig/${f.id}`} className="yours__link">
+                      <span className="yours__thumb">
+                        <Thumb figure={f} />
+                      </span>
+                      <span className="yours__text">
+                        <strong>{f.title}</strong>
+                        <span className="mono caption">
+                          {f.subject} · {results[f.id] ? `quiz ${formatScore(results[f.id].score)}/${results[f.id].total}` : `${f.parts.length} parts`} · not reviewed
+                        </span>
+                      </span>
+                    </a>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--sm"
+                      aria-label={`Remove ${f.title}`}
+                      onClick={() => {
+                        if (window.confirm(`Remove “${f.title}” from your figures?`)) removeFigure(f.id);
+                      }}
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function PlateCard({figure, result}: {figure: Figure; result?: QuizResult}) {
+  return (
+    <a href={`#/fig/${figure.id}`} className="plate">
+      <span className="plate__art">
+        <Thumb figure={figure} />
+      </span>
+      <span className="plate__body">
+        <span className="mono plate__fig">
+          FIG. {String(figure.number).padStart(2, '0')} · {figure.subject.toUpperCase()}
+        </span>
+        <strong className="plate__title">{figure.title}</strong>
+        <span className="plate__meta">
+          {figure.parts.length} parts · {figure.questions?.length ?? 0} questions
+          {result && (
+            <span className="plate__score">
+              {' '}
+              · last quiz {formatScore(result.score)}/{result.total}
+            </span>
+          )}
+        </span>
+      </span>
+    </a>
+  );
+}

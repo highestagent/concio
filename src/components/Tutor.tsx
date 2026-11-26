@@ -1,0 +1,103 @@
+import {useRef, useState, type FormEvent} from 'react';
+import type {Figure, Part} from '../data/types';
+import {askTutor, warmUpDeviceModel, type TutorAnswer} from '../lib/ai';
+import {WhereChip} from './Chips';
+import {Icon} from './Icon';
+
+type Exchange = {question: string} & ({state: 'thinking'} | ({state: 'done'} & TutorAnswer) | {state: 'error'; message: string});
+
+export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
+  const [draft, setDraft] = useState('');
+  const [exchange, setExchange] = useState<Exchange | null>(null);
+  const [inputError, setInputError] = useState('');
+  const request = useRef(0);
+
+  const subject = part ? part.name.split(' · ')[0].toLowerCase() : 'this figure';
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const question = draft.trim();
+    if (!question) {
+      setInputError('Type a question first.');
+      return;
+    }
+    // Must run inside the click/submit gesture: Chrome only allows the
+    // Gemini Nano download after user activation.
+    warmUpDeviceModel();
+    const id = ++request.current;
+    setInputError('');
+    setExchange({question, state: 'thinking'});
+    try {
+      const answer = await askTutor(figure, part, question);
+      if (id === request.current) setExchange({question, state: 'done', ...answer});
+    } catch (err) {
+      if (id === request.current)
+        setExchange({question, state: 'error', message: err instanceof Error ? err.message : String(err)});
+    }
+    setDraft('');
+  }
+
+  return (
+    <section className="panel" aria-labelledby="tutor-title">
+      <h2 id="tutor-title">Ask about {subject}</h2>
+
+      {exchange && (
+        <>
+          <p className="tutor__q">{exchange.question}</p>
+          {exchange.state === 'thinking' && (
+            <div className="answer" role="status" aria-label="The tutor is thinking">
+              <span className="typing" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            </div>
+          )}
+          {exchange.state === 'done' && (
+            <div className="answer" aria-live="polite">
+              <p>{exchange.text}</p>
+              <WhereChip where={exchange.where} />
+            </div>
+          )}
+          {exchange.state === 'error' && (
+            <div className="answer answer--error" role="alert">
+              <p>
+                <strong>No answer this time.</strong> {exchange.message}
+              </p>
+            </div>
+          )}
+        </>
+      )}
+
+      <form className="ask" onSubmit={onSubmit} noValidate>
+        <label htmlFor="ask-input" className="sr-only">
+          Ask a question about {subject}
+        </label>
+        <input
+          id="ask-input"
+          type="text"
+          value={draft}
+          placeholder={part ? 'Ask anything about this part' : 'Ask anything about this figure'}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (inputError) setInputError('');
+          }}
+          aria-invalid={inputError ? true : undefined}
+          aria-describedby={inputError ? 'ask-error' : undefined}
+        />
+        <button type="submit" className="icon-btn" aria-label="Send question" style={{background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)'}}>
+          <Icon name="arrowRight" />
+        </button>
+      </form>
+      {inputError && (
+        <p id="ask-error" className="caption" style={{color: 'var(--signal-ink)', marginTop: -6}}>
+          {inputError}
+        </p>
+      )}
+      <p className="caption">
+        Answers use this figure’s checked notes. They run on your device when Gemini Nano is available, and in the cloud
+        otherwise.
+      </p>
+    </section>
+  );
+}
