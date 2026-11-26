@@ -9,24 +9,24 @@ import {
   type GenerativeModel,
 } from 'firebase/ai';
 
-const env = import.meta.env;
-
+// Access import.meta.env properties directly (never alias `const env = import.meta.env`)
+// so Vite does not serialize VITE_APPCHECK_DEBUG_TOKEN into production bundles.
 export const firebaseApp = initializeApp({
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
 });
 
 // Firebase AI Logic requires App Check. Local development uses a debug token:
 // the SDK prints it to the console once, and it is registered in the Firebase
 // console (App Check > Apps > Manage debug tokens).
-const siteKey = env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as string | undefined;
-if (env.DEV || !siteKey) {
+const siteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as string | undefined;
+if (import.meta.env.DEV) {
   (self as unknown as {FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string}).FIREBASE_APPCHECK_DEBUG_TOKEN =
-    (env.VITE_APPCHECK_DEBUG_TOKEN as string | undefined) || true;
+    (import.meta.env.VITE_APPCHECK_DEBUG_TOKEN as string | undefined) || true;
 }
 initializeAppCheck(firebaseApp, {
   provider: new ReCaptchaEnterpriseProvider(siteKey || 'debug-only'),
