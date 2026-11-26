@@ -51,3 +51,51 @@ export interface Figure {
   /** Which cloud model wrote it. */
   builtWith?: string;
 }
+
+/* ---------- PDF documents & grill notes ---------- */
+
+/** Normalized 0..1 page coordinates so highlights align across zoom changes. */
+export interface HighlightRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type GrillVerdict = 'solid' | 'partial' | 'shaky';
+
+export interface GrillTurn {
+  role: 'ai' | 'user';
+  text: string;
+  where?: 'on_device' | 'in_cloud';
+  verdict?: GrillVerdict;
+  at: number;
+}
+
+export interface GrillNote {
+  id: string;
+  docId: string;
+  number: number;
+  page: number;
+  quote: string;
+  context: string;
+  rects: HighlightRect[];
+  turns: GrillTurn[];
+  takeaway?: string;
+  takeawayWhere?: 'on_device' | 'in_cloud';
+  userNote?: string;
+  status: 'active' | 'done';
+  figureId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PdfDoc {
+  id: string;
+  title: string;
+  fileName: string;
+  pageCount: number;
+  sizeBytes: number;
+  thumbnail?: string;
+  createdAt: number;
+}

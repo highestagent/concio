@@ -1,0 +1,339 @@
+import {useCallback, useMemo, useRef, useState} from 'react';
+import type {GrillNote, GrillTurn, PdfDoc} from '../data/types';
+import {replyGrill, startGrill, summarizeGrill} from '../lib/ai';
+import {buildFigure, BuildRefused} from '../lib/build';
+import {
+  nextNoteNumber,
+  removeGrillNote,
+  saveGrillNote,
+  updateGrillNote,
+  useAllNotes,
+} from '../lib/pdfStore';
+import {saveFigure} from '../lib/store';
+import {NanoChip, NetworkChip} from '../components/Chips';
+import {GrillPanel, type FigureBuildState} from '../components/GrillPanel';
+import {Icon} from '../components/Icon';
+import {PdfViewport} from '../components/PdfViewport';
+import {SelectionDialog, type PendingSelection} from '../components/SelectionDialog';
+
+export function Reader({doc}: {doc: PdfDoc}) {
+  const allNotes = useAllNotes();
+  const notes = useMemo(
+    () => allNotes.filter((n) => n.docId === doc.id).sort((a, b) => a.number - b.number),
+    [allNotes, doc.id],
+  );
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [zoom, setZoom] = useState(1.25);
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [scrollTarget, setScrollTarget] = useState<{page: number; noteId?: string; nonce: number} | null>(null);
+
+  const [pendingSel, setPendingSel] = useState<PendingSelection | null>(null);
+  const [anchorPos, setAnchorPos] = useState<{x: number; y: number} | null>(null);
+  const [pendingState, setPendingState] = useState<{
+    noteId: string;
+    kind: 'start' | 'reply' | 'wrap';
+    error?: string;
+  } | null>(null);
+  const [figureBuild, setFigureBuild] = useState<FigureBuildState | null>(null);
+
+  const runRef = useRef(0);
+  const activeNote = useMemo(() => notes.find((n) => n.id === activeNoteId) ?? null, [notes, activeNoteId]);
+
+  const jumpTo = useCallback((page: number, noteId?: string) => {
+    const clamped = Math.min(Math.max(1, page), doc.pageCount);
+    setScrollTarget((prev) => ({page: clamped, noteId, nonce: (prev?.nonce ?? 0) + 1}));
+  }, [doc.pageCount]);
+
+  const onSelectHighlight = useCallback(
+    (sel: PendingSelection | null, anchor: {x: number; y: number} | null) => {
+      setPendingSel(sel);
+      setAnchorPos(anchor);
+    },
+    [],
+  );
+
+  const dismissDialog = useCallback(() => {
+    setPendingSel(null);
+    setAnchorPos(null);
+  }, []);
+
+  const beginGrill = useCallback(
+    async (sel: PendingSelection) => {
+      window.getSelection()?.removeAllRanges();
+      dismissDialog();
+
+      const now = Date.now();
+      const note: GrillNote = {
+        id: `note-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        docId: doc.id,
+        number: nextNoteNumber(doc.id),
+        page: sel.page,
+        quote: sel.quote,
+        context: sel.context,
+        rects: sel.rects,
+        turns: [],
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      saveGrillNote(note);
+      setActiveNoteId(note.id);
+
+      const reqId = ++runRef.current;
+      setPendingState({noteId: note.id, kind: 'start'});
+      try {
+        const answer = await startGrill(doc.title, sel.quote, sel.context);
+        if (reqId !== runRef.current) return;
+        const turn: GrillTurn = {role: 'ai', text: answer.text, where: answer.where, at: Date.now()};
+        updateGrillNote(note.id, {turns: [turn]});
+        setPendingState(null);
+      } catch (err) {
+        if (reqId !== runRef.current) return;
+        setPendingState({
+          noteId: note.id,
+          kind: 'start',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [doc.id, doc.title, dismissDialog],
+  );
+
+  const retryStart = useCallback(
+    async (note: GrillNote) => {
+      const reqId = ++runRef.current;
+      setPendingState({noteId: note.id, kind: 'start'});
+      try {
+        const answer = await startGrill(doc.title, note.quote, note.context);
+        if (reqId !== runRef.current) return;
+        const turn: GrillTurn = {role: 'ai', text: answer.text, where: answer.where, at: Date.now()};
+        updateGrillNote(note.id, {turns: [turn]});
+        setPendingState(null);
+      } catch (err) {
+        if (reqId !== runRef.current) return;
+        setPendingState({
+          noteId: note.id,
+          kind: 'start',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [doc.title],
+  );
+
+  const submitReply = useCallback(
+    async (note: GrillNote, replyText: string) => {
+      const userTurn: GrillTurn = {role: 'user', text: replyText, at: Date.now()};
+      const updatedTurns = [...note.turns, userTurn];
+      updateGrillNote(note.id, {turns: updatedTurns, status: 'active'});
+
+      const reqId = ++runRef.current;
+      setPendingState({noteId: note.id, kind: 'reply'});
+      try {
+        const res = await replyGrill(doc.title, note.quote, note.context, note.turns, replyText);
+        if (reqId !== runRef.current) return;
+        const aiText = res.followUp ? `${res.feedback}\n\n${res.followUp}` : res.feedback;
+        const aiTurn: GrillTurn = {
+          role: 'ai',
+          text: aiText,
+          where: res.where,
+          verdict: res.verdict,
+          at: Date.now(),
+        };
+        updateGrillNote(note.id, {turns: [...updatedTurns, aiTurn]});
+        setPendingState(null);
+      } catch (err) {
+        if (reqId !== runRef.current) return;
+        setPendingState({
+          noteId: note.id,
+          kind: 'reply',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [doc.title],
+  );
+
+  const wrapUp = useCallback(
+    async (note: GrillNote) => {
+      const reqId = ++runRef.current;
+      setPendingState({noteId: note.id, kind: 'wrap'});
+      try {
+        const summary = await summarizeGrill(doc.title, note.quote, note.turns);
+        if (reqId !== runRef.current) return;
+        updateGrillNote(note.id, {
+          takeaway: summary.text,
+          takeawayWhere: summary.where,
+          status: 'done',
+        });
+        setPendingState(null);
+      } catch (err) {
+        if (reqId !== runRef.current) return;
+        setPendingState({
+          noteId: note.id,
+          kind: 'wrap',
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    },
+    [doc.title],
+  );
+
+  const buildFromSelection = useCallback(
+    async (sel: PendingSelection) => {
+      window.getSelection()?.removeAllRanges();
+      dismissDialog();
+      const topic = sel.quote.length > 260 ? `${sel.quote.slice(0, 259)}…` : sel.quote;
+      setFigureBuild({status: 'building', topic, step: 'plan'});
+      try {
+        const fig = await buildFigure(topic, (step) => setFigureBuild({status: 'building', topic, step}));
+        saveFigure(fig);
+        setFigureBuild({status: 'done', topic, figureId: fig.id, title: fig.title});
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setFigureBuild({
+          status: 'error',
+          topic,
+          message,
+          refused: err instanceof BuildRefused,
+          onGrillFallback: () => {
+            void beginGrill(sel);
+          },
+        });
+      }
+    },
+    [beginGrill, dismissDialog],
+  );
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="topbar__left">
+          <a href="#/" className="wordmark">
+            Concio
+          </a>
+          <span className="divider-v" aria-hidden="true" />
+          <nav aria-label="Breadcrumb" className="breadcrumb">
+            <a href="#/" className="breadcrumb__link">
+              <Icon name="arrowLeft" size={14} />
+              Library
+            </a>{' '}
+            / PDF /
+          </nav>
+          <h1 className="fig-title">{doc.title}</h1>
+        </div>
+        <div className="topbar__right">
+          <NetworkChip />
+          <NanoChip />
+        </div>
+      </header>
+
+      <main className="reader">
+        <section className="reader__doc-col" aria-label="PDF document">
+          <div className="reader-bar">
+            <div className="reader-bar__group">
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label="Previous page"
+                disabled={currentPage <= 1}
+                onClick={() => jumpTo(currentPage - 1)}
+              >
+                <Icon name="chevronLeft" size={16} />
+              </button>
+              <span className="mono reader-bar__readout">
+                Page {currentPage} of {doc.pageCount}
+              </span>
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label="Next page"
+                disabled={currentPage >= doc.pageCount}
+                onClick={() => jumpTo(currentPage + 1)}
+              >
+                <Icon name="chevronRight" size={16} />
+              </button>
+            </div>
+
+            <div className="reader-bar__group">
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label="Zoom out"
+                disabled={zoom <= 0.75}
+                onClick={() => setZoom((z) => Math.max(0.75, Math.round((z - 0.15) * 100) / 100))}
+              >
+                <Icon name="minus" size={16} />
+              </button>
+              <span className="mono reader-bar__readout">{Math.round(zoom * 100)}%</span>
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label="Zoom in"
+                disabled={zoom >= 2}
+                onClick={() => setZoom((z) => Math.min(2, Math.round((z + 0.15) * 100) / 100))}
+              >
+                <Icon name="plus" size={16} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="chip chip--quiet reader-bar__notes"
+              onClick={() => setActiveNoteId(null)}
+            >
+              <Icon name="note" size={14} />
+              {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+            </button>
+          </div>
+
+          <PdfViewport
+            docId={doc.id}
+            notes={notes}
+            activeNoteId={activeNoteId}
+            zoom={zoom}
+            scrollTarget={scrollTarget}
+            onPageChange={setCurrentPage}
+            onSelectHighlight={onSelectHighlight}
+            onPickNote={(id) => setActiveNoteId(id)}
+          />
+
+          <SelectionDialog
+            selection={pendingSel}
+            anchorPos={anchorPos}
+            onGrill={(sel) => void beginGrill(sel)}
+            onBuildFigure={(sel) => void buildFromSelection(sel)}
+            onDismiss={dismissDialog}
+          />
+        </section>
+
+        <aside className="reader__aside" aria-label="Grill and notes">
+          <GrillPanel
+            pageCount={doc.pageCount}
+            currentPage={currentPage}
+            notes={notes}
+            activeNote={activeNote}
+            pendingState={pendingState}
+            figureBuild={figureBuild}
+            onSelectNote={setActiveNoteId}
+            onJumpToNote={(n) => jumpTo(n.page, n.id)}
+            onDeleteNote={(n) => {
+              removeGrillNote(n.id);
+              if (activeNoteId === n.id) setActiveNoteId(null);
+            }}
+            onRetryStart={(n) => void retryStart(n)}
+            onSubmitReply={(n, reply) => void submitReply(n, reply)}
+            onWrapUp={(n) => void wrapUp(n)}
+            onContinueGrill={(n) => updateGrillNote(n.id, {status: 'active'})}
+            onSaveMarginNote={(n, text) => updateGrillNote(n.id, {userNote: text})}
+            onManualGrill={(page, quote) =>
+              void beginGrill({page, quote, context: quote, rects: []})
+            }
+            onDismissFigureBuild={() => setFigureBuild(null)}
+          />
+        </aside>
+      </main>
+    </div>
+  );
+}

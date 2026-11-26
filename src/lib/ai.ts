@@ -1,5 +1,5 @@
 import {Schema, type Content, type Part as AIPart} from 'firebase/ai';
-import type {Figure, Part} from '../data/types';
+import type {Figure, GrillTurn, GrillVerdict, Part} from '../data/types';
 import {buildModel, MODELS, studyModel} from './firebase';
 import type {AIChatMessage, ThreeLiveAIProvider} from './threeLive';
 
@@ -205,4 +205,153 @@ export async function quizHint(figure: Figure, question: string, given: string):
   ].join('\n');
   const result = await studyModel.generateContent(prompt);
   return {text: result.response.text().trim(), where: (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere};
+}
+
+/* ---------- PDF highlight grilling (prefers on-device Gemini Nano) ---------- */
+
+function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+async function runStudy(
+  request: Parameters<typeof studyModel.generateContent>[0],
+): Promise<{text: string; where: InferenceWhere}> {
+  try {
+    const result = await studyModel.generateContent(request);
+    return {
+      text: result.response.text(),
+      where: (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!/too large|quota|context|length/i.test(msg)) throw err;
+    // Prompt exceeded on-device window (or stub limit): fall back to cloud study model.
+    const cloud = await buildModel(MODELS.fallback).generateContent(request);
+    return {text: cloud.response.text(), where: 'in_cloud'};
+  }
+}
+
+/**
+ * Starts a Socratic grill on a highlighted PDF passage. Asks one probing
+ * question (why, how, or what-if) rather than simple factual recall.
+ */
+export async function startGrill(docTitle: string, quote: string, context: string): Promise<TutorAnswer> {
+  const prompt = [
+    `You are a sharp, supportive STEM tutor grilling a student on a passage they highlighted in "${clip(docTitle, 80)}".`,
+    'Ask ONE probing question (1 to 2 short sentences, plain text, no markdown, no greeting) that tests WHY or HOW this works, or what would change if a variable shifted.',
+    'Do not ask them to simply repeat words from the quote.',
+    '',
+    `Highlighted passage: "${clip(quote, 500)}"`,
+    context ? `Surrounding text: ${clip(context, 500)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const {text, where} = await runStudy(prompt);
+  return {text: text.trim(), where};
+}
+
+export interface GrillReply {
+  verdict: GrillVerdict;
+  feedback: string;
+  followUp: string;
+  readyToWrap: boolean;
+  where: InferenceWhere;
+}
+
+const grillReplySchema = Schema.object({
+  properties: {
+    verdict: Schema.enumString({enum: ['solid', 'partial', 'shaky']}),
+    feedback: Schema.string(),
+    followUp: Schema.string(),
+    readyToWrap: Schema.boolean(),
+  },
+});
+
+/**
+ * Evaluates a student's reply during an ongoing grill and poses the next
+ * targeted follow-up question. Compact single-turn prompt so Gemini Nano runs it.
+ */
+export async function replyGrill(
+  docTitle: string,
+  quote: string,
+  context: string,
+  turns: GrillTurn[],
+  userReply: string,
+): Promise<GrillReply> {
+  const history = turns
+    .slice(-3)
+    .map((t) => `${t.role === 'ai' ? 'Tutor' : 'Student'}: ${clip(t.text, 220)}`)
+    .join('\n');
+
+  const userCount = turns.filter((t) => t.role === 'user').length + 1;
+
+  const prompt = [
+    `Grilling a student on "${clip(docTitle, 80)}". Judge the student’s latest answer on reasoning accuracy.`,
+    'Return JSON:',
+    '- verdict: "solid" (accurate), "partial" (incomplete/vague), or "shaky" (wrong/misconception).',
+    '- feedback: 1-2 encouraging plain-text sentences ("you") on what is right and what to sharpen.',
+    '- followUp: 1 concise plain-text follow-up question.',
+    `- readyToWrap: true only if solid across >=2 answers (count=${userCount}).`,
+    '',
+    `Passage: "${clip(quote, 320)}"`,
+    turns.length === 0 && context ? `Context: ${clip(context, 240)}` : '',
+    history ? `Recent turns:\n${history}` : '',
+    `Student: ${clip(userReply, 350)}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const {text, where} = await runStudy({
+    contents: [{role: 'user', parts: [{type: 'text', text: prompt}]}],
+    generationConfig: {responseMimeType: 'application/json', responseSchema: grillReplySchema},
+  });
+
+  try {
+    const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim()) as {
+      verdict?: string;
+      feedback?: string;
+      followUp?: string;
+      readyToWrap?: boolean;
+    };
+    const verdict = (['solid', 'partial', 'shaky'] as const).find((v) => v === parsed.verdict) ?? 'partial';
+    return {
+      verdict,
+      feedback: parsed.feedback?.trim() || 'Good effort — let’s test the next step.',
+      followUp: parsed.followUp?.trim() || 'Can you trace what happens next in this mechanism?',
+      readyToWrap: Boolean(parsed.readyToWrap),
+      where,
+    };
+  } catch {
+    const verdict: GrillVerdict = /\bshaky\b/i.test(text) ? 'shaky' : /\bsolid\b/i.test(text) ? 'solid' : 'partial';
+    return {
+      verdict,
+      feedback: text.trim(),
+      followUp: 'How would you explain the core reason behind this in one sentence?',
+      readyToWrap: userCount >= 2 && verdict === 'solid',
+      where,
+    };
+  }
+}
+
+/** Distills a completed grill session into a crisp 1–2 sentence study note takeaway. */
+export async function summarizeGrill(docTitle: string, quote: string, turns: GrillTurn[]): Promise<TutorAnswer> {
+  const transcript = turns
+    .slice(-4)
+    .map((t) => `${t.role === 'ai' ? 'Tutor' : 'Student'}: ${clip(t.text, 200)}`)
+    .join('\n');
+
+  const prompt = [
+    `Distill this study grill from "${clip(docTitle, 80)}" into a crisp 1 to 2 sentence study note takeaway (plain text, no markdown).`,
+    'Capture the key principle and any nuance uncovered.',
+    '',
+    `Passage: "${clip(quote, 320)}"`,
+    transcript ? `Exchange:\n${transcript}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const {text, where} = await runStudy(prompt);
+  return {text: text.trim(), where};
 }

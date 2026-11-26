@@ -1,10 +1,12 @@
-import {useState, type FormEvent} from 'react';
+import {useMemo, useRef, useState, type DragEvent, type FormEvent} from 'react';
 import {NanoChip, NetworkChip} from '../components/Chips';
 import {Icon} from '../components/Icon';
 import {Thumb} from '../components/Thumb';
 import {VERIFIED} from '../data/catalog';
 import type {Figure} from '../data/types';
 import {buildFigure, BuildRefused, type BuildStep} from '../lib/build';
+import {importPdfFile} from '../lib/pdf';
+import {removePdfDoc, useAllNotes, usePdfDocs} from '../lib/pdfStore';
 import {removeFigure, saveFigure, useQuizResults, useUserFigures, type QuizResult} from '../lib/store';
 import {formatScore} from '../components/Quiz';
 
@@ -25,10 +27,45 @@ type Build = {topic: string; step: BuildStep} | null;
 
 export function Library({go}: {go(to: string): void}) {
   const mine = useUserFigures();
+  const docs = usePdfDocs();
+  const allNotes = useAllNotes();
   const results = useQuizResults();
   const [topic, setTopic] = useState('');
   const [build, setBuild] = useState<Build>(null);
   const [error, setError] = useState<{kind: 'input' | 'refused' | 'failed'; message: string} | null>(null);
+
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const noteCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const n of allNotes) map.set(n.docId, (map.get(n.docId) ?? 0) + 1);
+    return map;
+  }, [allNotes]);
+
+  async function handlePdfFile(file: File | undefined) {
+    if (!file || pdfBusy) return;
+    setPdfError(null);
+    setPdfBusy(true);
+    try {
+      const doc = await importPdfFile(file);
+      go(`/doc/${doc.id}`);
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPdfBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
+
+  function onDropPdf(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    void handlePdfFile(file);
+  }
 
   async function onBuild(e: FormEvent) {
     e.preventDefault();
@@ -168,6 +205,81 @@ export function Library({go}: {go(to: string): void}) {
               </ol>
             </section>
           )}
+
+          <section aria-labelledby="pdfs-title" className="yours">
+            <div className="shelf__head">
+              <h2 id="pdfs-title">Your PDFs</h2>
+              {docs.length > 0 && <span className="mono caption">{docs.length}</span>}
+            </div>
+            <div
+              className={`pdf-drop ${dragOver ? 'is-drag' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={onDropPdf}
+            >
+              <input
+                ref={fileInputRef}
+                id="pdf-upload"
+                type="file"
+                accept="application/pdf,.pdf"
+                className="sr-only"
+                disabled={pdfBusy}
+                onChange={(e) => void handlePdfFile(e.target.files?.[0])}
+              />
+              <label htmlFor="pdf-upload" className="btn btn--secondary pdf-drop__btn">
+                <Icon name="upload" size={16} />
+                {pdfBusy ? 'Reading PDF…' : 'Upload PDF'}
+              </label>
+              <span className="caption">Drop a textbook chapter or paper to highlight and grill with AI.</span>
+            </div>
+            {pdfError && (
+              <p className="build-error build-error--input" role="alert">
+                {pdfError}
+              </p>
+            )}
+            {docs.length > 0 && (
+              <ul className="yours__list">
+                {docs.map((d) => {
+                  const count = noteCounts.get(d.id) ?? 0;
+                  return (
+                    <li key={d.id} className="yours__item yours__item--pdf">
+                      <a href={`#/doc/${d.id}`} className="yours__link">
+                        <span className="yours__thumb">
+                          {d.thumbnail ? (
+                            <img src={d.thumbnail} alt="" className="thumb__img" />
+                          ) : (
+                            <span className="thumb__empty">
+                              <Icon name="fileText" size={22} />
+                            </span>
+                          )}
+                        </span>
+                        <span className="yours__text">
+                          <strong>{d.title}</strong>
+                          <span className="mono caption">
+                            {d.pageCount} {d.pageCount === 1 ? 'page' : 'pages'} · {count}{' '}
+                            {count === 1 ? 'note' : 'notes'}
+                          </span>
+                        </span>
+                      </a>
+                      <button
+                        type="button"
+                        className="icon-btn icon-btn--sm"
+                        aria-label={`Remove ${d.title}`}
+                        onClick={() => {
+                          if (window.confirm(`Remove “${d.title}” and its ${count} notes?`)) removePdfDoc(d.id);
+                        }}
+                      >
+                        <Icon name="trash" size={16} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           <section aria-labelledby="yours-title" className="yours">
             <div className="shelf__head">
