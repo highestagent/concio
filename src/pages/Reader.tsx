@@ -15,8 +15,12 @@ import {GrillPanel, type FigureBuildState, type NotePendingState} from '../compo
 import {Icon} from '../components/Icon';
 import {PdfViewport} from '../components/PdfViewport';
 import {SelectionDialog, type PendingSelection} from '../components/SelectionDialog';
+import {useFullscreen} from '../lib/useFullscreen';
 
 export function Reader({doc}: {doc: PdfDoc}) {
+  const readerRef = useRef<HTMLElement>(null);
+  const {isFullscreen, toggle: toggleFullscreen} = useFullscreen(readerRef, {shortcutKey: 'f'});
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const allNotes = useAllNotes();
   const notes = useMemo(
     () => allNotes.filter((n) => n.docId === doc.id).sort((a, b) => a.number - b.number),
@@ -270,7 +274,12 @@ export function Reader({doc}: {doc: PdfDoc}) {
         </div>
       </header>
 
-      <main className="reader">
+      <main
+        ref={readerRef}
+        className={`reader${isFullscreen ? ' reader--fullscreen' : ''}${
+          isFullscreen && !sidebarOpen ? ' reader--doc-only' : ''
+        }`}
+      >
         <section className="reader__doc-col" aria-label="PDF document">
           <div className="reader-bar">
             <div className="reader-bar__group">
@@ -319,14 +328,38 @@ export function Reader({doc}: {doc: PdfDoc}) {
               </button>
             </div>
 
-            <button
-              type="button"
-              className="chip chip--quiet reader-bar__notes"
-              onClick={() => setActiveNoteId(null)}
-            >
-              <Icon name="note" size={14} />
-              {notes.length} {notes.length === 1 ? 'note' : 'notes'}
-            </button>
+            <div className="reader-bar__group">
+              <button
+                type="button"
+                className="chip chip--quiet reader-bar__notes"
+                onClick={() => {
+                  setActiveNoteId(null);
+                  if (isFullscreen && !sidebarOpen) setSidebarOpen(true);
+                }}
+              >
+                <Icon name="note" size={14} />
+                {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+              </button>
+              {isFullscreen && (
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--sm"
+                  aria-label="Notes panel"
+                  aria-pressed={sidebarOpen}
+                  onClick={() => setSidebarOpen((v) => !v)}
+                >
+                  <Icon name="sidebar" size={16} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={isFullscreen ? 'collapse' : 'expand'} size={16} />
+              </button>
+            </div>
           </div>
 
           <PdfViewport

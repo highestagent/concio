@@ -1,6 +1,8 @@
 import {useRef, useState, type FormEvent} from 'react';
+import {Icon} from '../components/Icon';
 import {buildLog, sceneProvider} from '../lib/ai';
 import {STAGE_CAPABILITIES, whenThreeLiveReady, type ThreeLiveElement} from '../lib/threeLive';
+import {useFullscreen} from '../lib/useFullscreen';
 
 const STARTER_SCENE = `// Empty stage. Build the requested figure here.
 scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe5e2, 1.1));
@@ -16,6 +18,8 @@ scene.add(key);
  */
 export function Lab({onHome}: {onHome(): void}) {
   const ref = useRef<ThreeLiveElement | null>(null);
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
+  const {isFullscreen, toggle: toggleFullscreen} = useFullscreen(stageWrapRef, {shortcutKey: 'f'});
   const [prompt, setPrompt] = useState('A ball-and-stick model of methane (CH4): one carbon and four hydrogens at tetrahedral angles. Name each mesh Carbon, Hydrogen_1..4, Bond_1..4.');
   const [state, setState] = useState<{kind: 'idle' | 'busy' | 'done' | 'error'; message?: string; ms?: number}>({kind: 'idle'});
 
@@ -62,7 +66,7 @@ export function Lab({onHome}: {onHome(): void}) {
       </header>
       <main className="lesson">
         <section className="lesson__stage-col">
-          <div className="stage">
+          <div ref={stageWrapRef} className={`stage${isFullscreen ? ' stage--fullscreen' : ''}`}>
             <three-live
               ref={(n: HTMLElement | null) => {
                 ref.current = n as ThreeLiveElement | null;
@@ -71,6 +75,16 @@ export function Lab({onHome}: {onHome(): void}) {
               camera-controls=""
               tone-mapping="neutral"
             />
+            <div className="stage__tools">
+              <button
+                type="button"
+                className="icon-btn icon-btn--sm"
+                aria-label={isFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={isFullscreen ? 'collapse' : 'expand'} />
+              </button>
+            </div>
             {state.kind === 'busy' && (
               <div className="stage__status" role="status">
                 Gemini is writing the scene…

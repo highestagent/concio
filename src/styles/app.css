@@ -293,6 +293,13 @@ button {
   gap: var(--s-16);
 }
 
+@media (min-width: 1080px) {
+  .lesson:not(.lesson--fullscreen) .lesson__stage-col {
+    position: sticky;
+    top: var(--s-24);
+  }
+}
+
 .panel {
   background: var(--sheet);
   border: 1px solid var(--rule);
@@ -382,16 +389,22 @@ button {
   width: 100%;
   height: 100%;
   background: transparent;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .stage__caption {
   position: absolute;
   top: 20px;
   left: var(--s-24);
+  max-width: calc(100% - 410px);
   display: flex;
   flex-direction: column;
   gap: 2px;
   pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .stage__fig {
@@ -413,7 +426,75 @@ button {
   top: var(--s-16);
   right: var(--s-16);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
   gap: var(--s-8);
+}
+
+.stage__modes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+}
+
+.stage__mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: var(--t-12);
+  font-weight: 500;
+  color: var(--ink-2);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.stage__mode-btn:hover {
+  color: var(--ink);
+  background: var(--vellum);
+}
+
+.stage__mode-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--sheet);
+  font-weight: 700;
+}
+
+.icon-btn--dirty {
+  border-color: var(--signal);
+}
+
+.stage--tool-pan three-live,
+.stage--tool-move three-live {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.stage.is-dragging,
+.stage.is-dragging three-live {
+  cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (max-width: 720px) {
+  .stage__mode-label {
+    display: none;
+  }
+
+  .stage__caption {
+    max-width: calc(100% - 280px);
+  }
 }
 
 .stage__status {
@@ -452,6 +533,8 @@ button {
   color: var(--ink);
   transform: translate(-14px, -50%);
   white-space: nowrap;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .callout__num {
@@ -2177,4 +2260,162 @@ a {
   flex: 1;
   margin: 0;
   accent-color: var(--signal);
+}
+
+/* ---------- Full-screen mode (3D Lesson & PDF Reader) ---------- */
+
+.lesson--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  padding: 0;
+  margin: 0;
+  background: var(--vellum);
+  overflow: hidden;
+}
+
+.lesson--fullscreen .lesson__stage-col {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  flex: 1 1 100%;
+  gap: 0;
+}
+
+.lesson--fullscreen .stage,
+.stage--fullscreen {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.stage--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.lesson--fullscreen .qcard {
+  position: absolute;
+  top: 68px;
+  left: var(--s-24);
+  z-index: 20;
+  width: min(560px, calc(100vw - 440px));
+  background: rgb(255 255 255 / 0.95);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgb(16 22 20 / 0.08);
+}
+
+.lesson--fullscreen .controls {
+  position: absolute;
+  left: var(--s-24);
+  bottom: var(--s-24);
+  right: 420px;
+  z-index: 20;
+  max-width: 920px;
+  padding: var(--s-12) var(--s-16);
+  gap: var(--s-16) var(--s-24);
+  background: rgb(255 255 255 / 0.94);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgb(16 22 20 / 0.08);
+}
+
+.lesson--fullscreen.lesson--stage-only .controls {
+  right: var(--s-24);
+}
+
+.lesson--fullscreen .unreviewed-note {
+  display: none;
+}
+
+.lesson--fullscreen .lesson__aside {
+  position: absolute;
+  top: 72px;
+  right: var(--s-16);
+  bottom: var(--s-24);
+  z-index: 20;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.lesson--fullscreen .lesson__aside .panel {
+  background: rgb(255 255 255 / 0.95);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgb(16 22 20 / 0.08);
+}
+
+.lesson--fullscreen.lesson--stage-only .lesson__aside {
+  display: none;
+}
+
+/* PDF Reader full-screen layout */
+.reader--fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--s-16) var(--s-24);
+  margin: 0;
+  background: var(--vellum);
+  overflow: hidden;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s-16);
+}
+
+.reader--fullscreen .reader__doc-col {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-12);
+}
+
+.reader--fullscreen .pdf-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.reader--fullscreen .reader__aside {
+  flex: 0 0 380px;
+  max-width: min(380px, 42vw);
+  height: 100%;
+  overflow-y: auto;
+}
+
+.reader--fullscreen.reader--doc-only .reader__aside {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .lesson--fullscreen .controls {
+    right: var(--s-16);
+    left: var(--s-16);
+    bottom: var(--s-16);
+  }
+
+  .lesson--fullscreen .qcard {
+    width: auto;
+    right: var(--s-16);
+    left: var(--s-16);
+  }
+
+  .lesson--fullscreen .lesson__aside {
+    top: auto;
+    bottom: var(--s-16);
+    max-height: 46dvh;
+  }
 }

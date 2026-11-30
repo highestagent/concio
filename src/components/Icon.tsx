@@ -87,6 +87,34 @@ const paths = {
       <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" />
     </>
   ),
+  expand: (
+    <>
+      <path d="M15 3h6v6M9 21H3v-6" />
+      <path d="M21 3l-7 7M3 21l7-7" />
+    </>
+  ),
+  collapse: (
+    <>
+      <path d="M4 14h6v6M20 10h-6V4" />
+      <path d="M14 10l7-7M3 21l7-7" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+    </>
+  ),
+  orbit: (
+    <>
+      <circle cx="12" cy="12" r="2.5" />
+      <ellipse cx="12" cy="12" rx="9" ry="4.5" transform="rotate(-24 12 12)" />
+    </>
+  ),
+  pan: <path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />,
+  grab: (
+    <path d="M18 11V7.5a1.5 1.5 0 0 0-3 0V10M15 10V5.5a1.5 1.5 0 0 0-3 0V10M12 10V6.5a1.5 1.5 0 0 0-3 0V12l-1.8-1.8a1.5 1.5 0 0 0-2.1 2.1l4.4 4.4A5 5 0 0 0 13 18h2a5 5 0 0 0 5-5v-2a1.5 1.5 0 0 0-3 0" />
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;

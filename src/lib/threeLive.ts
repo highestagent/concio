@@ -28,16 +28,39 @@ export interface EditSceneResult {
 export interface ThreeLiveViewerMesh {
   name: string;
   transform: Float32Array;
+  visible?: boolean;
+}
+
+export interface RaycastHit {
+  meshIndex: number;
+  meshName: string;
+  nodeIndex?: number;
+  distance: number;
+  hitPoint: [number, number, number];
+  normal: [number, number, number];
+}
+
+export interface ThreeLiveViewer {
+  canvas?: HTMLCanvasElement;
+  meshes: ThreeLiveViewerMesh[];
+  viewMatrix?: Float32Array;
+  projMatrix?: Float32Array;
+  currDistance?: number;
+  bounds?: {center: [number, number, number]; radius: number};
+  customTarget?: [number, number, number] | null;
+  lastInteractionTime?: number;
+  raycastFromScreenPoint?(clientX: number, clientY: number): RaycastHit | null;
+  setTarget?(x: number, y: number, z: number): void;
+  resetCamera?(): void;
+  updateMeshTransforms(transforms: Map<string, Float32Array>): void;
+  render(): void;
 }
 
 export interface ThreeLiveElement extends HTMLElement {
   executeScript(script: string): Promise<void>;
   loadModel?(data: ArrayBuffer | string): Promise<void>;
-  viewer?: {
-    meshes: ThreeLiveViewerMesh[];
-    updateMeshTransforms(transforms: Map<string, Float32Array>): void;
-    render(): void;
-  };
+  viewer?: ThreeLiveViewer;
+  updateHotspots?(): void;
   selectedMeshes?: string[];
   aiProvider?: ThreeLiveAIProvider;
   editScene?(instruction: string, options?: Record<string, unknown>): Promise<EditSceneResult>;

@@ -1,18 +1,23 @@
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {NanoChip, NetworkChip, VerifiedChip} from '../components/Chips';
 import {Icon} from '../components/Icon';
 import {QuestionCard, QuizPanel, useQuiz} from '../components/Quiz';
 import {Stage} from '../components/Stage';
 import {Tutor} from '../components/Tutor';
 import type {Figure} from '../data/types';
+import type {Box} from '../lib/gltfBounds';
 import {updateFigure} from '../lib/store';
 import type {ThreeLiveElement} from '../lib/threeLive';
+import {useFullscreen} from '../lib/useFullscreen';
 
 type Mode = 'explore' | 'steps' | 'quiz';
 
 const NONE: string[] = [];
 
 export function Lesson({figure}: {figure: Figure}) {
+  const workbenchRef = useRef<HTMLElement>(null);
+  const {isFullscreen, toggle: toggleFullscreen} = useFullscreen(workbenchRef, {shortcutKey: 'f'});
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mode, setMode] = useState<Mode>('explore');
   const [selected, setSelected] = useState<string | null>(figure.parts[0]?.id ?? null);
   const [showLabels, setShowLabels] = useState(true);
@@ -24,6 +29,33 @@ export function Lesson({figure}: {figure: Figure}) {
   const [isolate, setIsolate] = useState(false);
   const [sliceAxis, setSliceAxis] = useState<'off' | 'x' | 'y' | 'z'>('off');
   const [slicePos, setSlicePos] = useState(0);
+  const [sceneBounds, setSceneBounds] = useState<Box | null>(null);
+  const snapTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
+    };
+  }, []);
+
+  // Clearing part selection also exits Isolate so the button never locks pressed+disabled.
+  useEffect(() => {
+    if (!selected && isolate) setIsolate(false);
+  }, [selected, isolate]);
+
+  const sliceRange = useMemo(() => {
+    if (sliceAxis === 'off' || !sceneBounds) return {min: -1.8, max: 1.8, step: 0.05, mid: 0};
+    const idx = sliceAxis === 'x' ? 0 : sliceAxis === 'y' ? 1 : 2;
+    const lo = sceneBounds.min[idx];
+    const hi = sceneBounds.max[idx];
+    const span = Math.max(0.4, hi - lo);
+    const pad = span * 0.06;
+    const min = Number((lo - pad).toFixed(2));
+    const max = Number((hi + pad).toFixed(2));
+    const step = Math.max(0.01, Number((span / 80).toPrecision(2)));
+    const mid = Number(((lo + hi) / 2).toFixed(2));
+    return {min, max, step, mid};
+  }, [sliceAxis, sceneBounds]);
 
   // Re-running the scene is cheap but not free: settle the slider first.
   useEffect(() => {
@@ -58,7 +90,9 @@ export function Lesson({figure}: {figure: Figure}) {
   const onLoaded = useCallback(
     (el: ThreeLiveElement) => {
       if (figure.verified || figure.thumbnail) return;
-      window.setTimeout(() => {
+      if (snapTimerRef.current !== null) window.clearTimeout(snapTimerRef.current);
+      snapTimerRef.current = window.setTimeout(() => {
+        snapTimerRef.current = null;
         void snapshot(el).then((shot) => {
           if (shot) updateFigure(figure.id, {thumbnail: shot});
         });
@@ -107,7 +141,12 @@ export function Lesson({figure}: {figure: Figure}) {
         </div>
       </header>
 
-      <main className="lesson">
+      <main
+        ref={workbenchRef}
+        className={`lesson${isFullscreen ? ' lesson--fullscreen' : ''}${
+          isFullscreen && !quizzing && !inspectorOpen ? ' lesson--stage-only' : ''
+        }`}
+      >
         <section className="lesson__stage-col" aria-label={quizzing ? 'Quiz question and figure' : '3D figure'}>
           {quizzing && <QuestionCard quiz={quiz} />}
           <Stage
@@ -118,9 +157,14 @@ export function Lesson({figure}: {figure: Figure}) {
             // Labels would give the answers away during a quiz.
             showLabels={quizzing ? false : showLabels}
             sectionPlane={sectionPlane}
+            isFullscreen={isFullscreen}
+            inspectorOpen={quizzing ? true : inspectorOpen}
             onToggleLabels={() => setShowLabels((v) => !v)}
+            onToggleFullscreen={toggleFullscreen}
+            onToggleInspector={!quizzing ? () => setInspectorOpen((v) => !v) : undefined}
             onPickPart={onPickPart}
             onLoaded={onLoaded}
+            onBoundsChange={setSceneBounds}
             captionNote={quizzing ? 'Labels hidden during the quiz' : undefined}
           />
           {!quizzing && (
@@ -155,7 +199,14 @@ export function Lesson({figure}: {figure: Figure}) {
                       aria-pressed={sliceAxis === ax}
                       onClick={() => {
                         setSliceAxis(ax);
-                        if (ax === 'off') setSlicePos(0);
+                        if (ax === 'off') {
+                          setSlicePos(0);
+                        } else if (sceneBounds) {
+                          const idx = ax === 'x' ? 0 : ax === 'y' ? 1 : 2;
+                          setSlicePos(Number(((sceneBounds.min[idx] + sceneBounds.max[idx]) / 2).toFixed(2)));
+                        } else {
+                          setSlicePos(0);
+                        }
                       }}
                     >
                       {ax === 'off' ? 'Off' : ax.toUpperCase()}
@@ -171,10 +222,10 @@ export function Lesson({figure}: {figure: Figure}) {
                   <input
                     id="slice-pos"
                     type="range"
-                    min={-1.8}
-                    max={1.8}
-                    step={0.05}
-                    value={slicePos}
+                    min={sliceRange.min}
+                    max={sliceRange.max}
+                    step={sliceRange.step}
+                    value={Math.min(sliceRange.max, Math.max(sliceRange.min, slicePos))}
                     onChange={(e) => setSlicePos(Number(e.target.value))}
                   />
                   <span className="mono caption">{slicePos.toFixed(2)}</span>
