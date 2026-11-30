@@ -3,24 +3,29 @@ import type {Figure, Part} from '../data/types';
 import {askTutor, warmUpDeviceModel, type TutorAnswer} from '../lib/ai';
 import {WhereChip} from './Chips';
 import {Icon} from './Icon';
+import type {StageAction} from '../lib/webmcp';
 
 type Exchange = {question: string} & ({state: 'thinking'} | ({state: 'done'} & TutorAnswer) | {state: 'error'; message: string});
 
-export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
+export function Tutor({
+  figure,
+  part,
+  onShowOnFigure,
+}: {
+  figure: Figure;
+  part: Part | null;
+  onShowOnFigure?: (action: StageAction) => void;
+}) {
   const [draft, setDraft] = useState('');
   const [exchange, setExchange] = useState<Exchange | null>(null);
   const [inputError, setInputError] = useState('');
   const request = useRef(0);
+  const onShowRef = useRef(onShowOnFigure);
+  onShowRef.current = onShowOnFigure;
 
   const subject = part ? part.name.split(' · ')[0].toLowerCase() : 'this figure';
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const question = draft.trim();
-    if (!question) {
-      setInputError('Type a question first.');
-      return;
-    }
+  async function sendQuestion(question: string) {
     // Must run inside the click/submit gesture: Chrome only allows the
     // Gemini Nano download after user activation.
     warmUpDeviceModel();
@@ -29,12 +34,29 @@ export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
     setExchange({question, state: 'thinking'});
     try {
       const answer = await askTutor(figure, part, question);
-      if (id === request.current) setExchange({question, state: 'done', ...answer});
+      if (id === request.current) {
+        setExchange({question, state: 'done', ...answer});
+        if (answer.action?.autoApply) {
+          onShowRef.current?.(answer.action);
+        }
+      }
     } catch (err) {
-      if (id === request.current)
+      if (id === request.current) {
         setExchange({question, state: 'error', message: err instanceof Error ? err.message : String(err)});
+        setDraft((cur) => cur || question);
+      }
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const question = draft.trim();
+    if (!question) {
+      setInputError('Type a question first.');
+      return;
     }
     setDraft('');
+    void sendQuestion(question);
   }
 
   return (
@@ -56,7 +78,19 @@ export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
           {exchange.state === 'done' && (
             <div className="answer" aria-live="polite">
               <p>{exchange.text}</p>
-              <WhereChip where={exchange.where} />
+              <div className="answer__foot">
+                <WhereChip where={exchange.where} />
+                {exchange.action && onShowOnFigure && (
+                  <button
+                    type="button"
+                    className="show-on-fig-btn"
+                    onClick={() => onShowOnFigure(exchange.action!)}
+                  >
+                    <Icon name={exchange.action.autoApply ? 'check' : 'focus'} size={14} />
+                    {exchange.action.label ?? 'Show on figure'}
+                  </button>
+                )}
+              </div>
             </div>
           )}
           {exchange.state === 'error' && (
@@ -64,6 +98,13 @@ export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
               <p>
                 <strong>No answer this time.</strong> {exchange.message}
               </p>
+              <button
+                type="button"
+                className="btn btn--secondary feedback__next"
+                onClick={() => void sendQuestion(exchange.question)}
+              >
+                Try again
+              </button>
             </div>
           )}
         </>

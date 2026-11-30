@@ -754,6 +754,14 @@ button {
   white-space: pre-wrap;
 }
 
+.answer__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-8) var(--s-12);
+}
+
 .answer__meta {
   align-self: flex-start;
   display: inline-flex;
@@ -763,6 +771,28 @@ button {
   font-weight: 500;
   font-size: var(--t-12);
   color: var(--probe-ink);
+}
+
+.show-on-fig-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--probe);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+  font-family: var(--font-mono);
+  font-size: var(--t-12);
+  font-weight: 700;
+  color: var(--probe-ink);
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+
+.show-on-fig-btn:hover {
+  background: var(--probe);
+  color: var(--sheet);
 }
 
 .answer--error {

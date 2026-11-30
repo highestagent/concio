@@ -2,12 +2,14 @@ import {Schema, type Content, type Part as AIPart} from 'firebase/ai';
 import type {Figure, GrillTurn, GrillVerdict, Part} from '../data/types';
 import {buildModel, MODELS, studyModel} from './firebase';
 import type {AIChatMessage, ThreeLiveAIProvider} from './threeLive';
+import {buildTutorStageAction, type StageAction} from './webmcp';
 
 export type InferenceWhere = 'on_device' | 'in_cloud';
 
 export interface TutorAnswer {
   text: string;
   where: InferenceWhere;
+  action?: StageAction;
 }
 
 let deviceModelRequested = false;
@@ -43,19 +45,56 @@ export async function nanoAvailability(): Promise<NanoAvailability> {
   }
 }
 
+const tutorAnswerSchema = Schema.object({
+  properties: {
+    answer: Schema.string(),
+    applyImmediately: Schema.boolean(),
+    resetFirst: Schema.boolean(),
+    focusPartId: Schema.string(),
+    isolatePart: Schema.boolean(),
+    sliceAxis: Schema.enumString({enum: ['off', 'x', 'y', 'z']}),
+    separatePercent: Schema.integer(),
+    pullOutPart: Schema.object({
+      properties: {
+        partId: Schema.string(),
+        dx: Schema.number(),
+        dy: Schema.number(),
+        dz: Schema.number(),
+      },
+    }),
+  },
+  optionalProperties: [
+    'applyImmediately',
+    'resetFirst',
+    'focusPartId',
+    'isolatePart',
+    'sliceAxis',
+    'separatePercent',
+    'pullOutPart',
+  ],
+});
+
 /**
- * Answers a question about one part, grounded in that part's checked notes.
+ * Answers a question about one part, grounded in that part's checked notes,
+ * and proposes or auto-executes a StageAction on the 3D figure.
  * The prompt is deliberately small so it fits Gemini Nano's context window.
  */
 export async function askTutor(figure: Figure, part: Part | null, question: string): Promise<TutorAnswer> {
   // All of a figure's notes together are well under a thousand tokens, so the
   // whole figure fits Gemini Nano's context with room to spare.
-  const notes = figure.parts.map((p) => `- ${p.name}: ${p.notes}`).join('\n');
+  const notes = figure.parts.map((p) => `- [${p.id}] ${p.name}: ${p.notes}`).join('\n');
   const prompt = [
-    `You are a patient STEM tutor helping a student who is looking at a 3D figure of ${figure.title}.`,
-    part ? `The student has selected this part: ${part.name}.` : 'No part is selected.',
-    'Answer in 2 to 4 short sentences of plain text, no markdown. Treat the checked notes below as your source of truth.',
-    'Only if none of the notes cover the question, answer from well-established science and end with "(This goes beyond the figure.)"',
+    `You are a patient STEM tutor helping a student who is looking at a 3D figure of ${figure.title} (you can also manipulate the 3D stage directly).`,
+    part ? `The student has selected this part: [${part.id}] ${part.name}.` : 'No part is selected.',
+    'Return JSON with:',
+    '- answer: 2 to 4 short sentences of plain text, no markdown. Treat the checked notes below as your source of truth. Only if none of the notes cover the question, answer from well-established science and end with "(This goes beyond the figure.)"',
+    '- applyImmediately: true when the student asks to take apart, separate, pull out, slice open, isolate, show, or reset the 3D figure; false for pure questions.',
+    '- resetFirst: true only when the student asks to put the figure back together or reset.',
+    '- focusPartId: exact [id] of the part most central to your explanation (optional when taking the whole figure apart).',
+    '- isolatePart: true only when showing a single part alone.',
+    '- sliceAxis: "x", "y", or "z" when slicing open an enclosed interior; otherwise "off".',
+    '- separatePercent: 55 to 80 when taking the figure apart / exploding its parts so every component separates clearly; omit otherwise.',
+    '- pullOutPart: {partId, dx, dy, dz} (offset 0.7 to 1.2 in world units, +Y is up, +X is right, +Z is front) only when asked to pull one specific part out of the assembly.',
     '',
     'Checked notes for this figure:',
     notes,
@@ -63,9 +102,30 @@ export async function askTutor(figure: Figure, part: Part | null, question: stri
     `Question: ${question}`,
   ].join('\n');
 
-  const result = await studyModel.generateContent(prompt);
-  const where = (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere;
-  return {text: result.response.text().trim(), where};
+  const {text, where} = await runStudy({
+    contents: [{role: 'user', parts: [{type: 'text', text: prompt}]}],
+    generationConfig: {responseMimeType: 'application/json', responseSchema: tutorAnswerSchema},
+  });
+
+  try {
+    const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim()) as {
+      answer?: string;
+      applyImmediately?: boolean;
+      resetFirst?: boolean;
+      focusPartId?: string;
+      isolatePart?: boolean;
+      sliceAxis?: string;
+      separatePercent?: number;
+      pullOutPart?: {partId?: string; dx?: number; dy?: number; dz?: number};
+    };
+    const cleanAnswer = parsed.answer?.trim() || text.trim();
+    const action = buildTutorStageAction(figure, part, question, cleanAnswer, parsed);
+    return {text: cleanAnswer, where, action};
+  } catch {
+    const cleanAnswer = text.trim();
+    const action = buildTutorStageAction(figure, part, question, cleanAnswer);
+    return {text: cleanAnswer, where, action};
+  }
 }
 
 /**

@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject} from 'react';
 import type {Figure} from '../data/types';
 import {boundsByNodeName, centerOf, meshMatches, type Box, type Vec3} from '../lib/gltfBounds';
+import type {StageController} from '../lib/webmcp';
 import {
   composeScript,
   separatedAnchor,
@@ -31,6 +32,8 @@ interface StageProps {
   onLoaded?(el: ThreeLiveElement): void;
   /** Reports world-space bounds of the unseparated figure for dynamic slice sliders. */
   onBoundsChange?(box: Box | null): void;
+  /** Optional imperative handle used by WebMCP tools and Tutor "Show on figure" actions. */
+  controllerRef?: RefObject<StageController | null>;
   /** Replaces the caption's subtitle (e.g. during a quiz). */
   captionNote?: string;
 }
@@ -75,6 +78,7 @@ export function Stage({
   onPickPart,
   onLoaded,
   onBoundsChange,
+  controllerRef,
   captionNote,
 }: StageProps) {
   const ref = useRef<ThreeLiveElement | null>(null);
@@ -610,6 +614,50 @@ export function Stage({
     el.updateHotspots?.();
     announce('Reset view and part positions');
   }, [figure.cameraOrbit, syncViewerTransforms, announce]);
+
+  useImperativeHandle(
+    controllerRef,
+    () => ({
+      setCameraOrbit(orbit: string) {
+        const el = ref.current;
+        if (!el) return;
+        el.setAttribute('camera-orbit', orbit);
+        el.jumpCameraToGoal?.();
+        el.updateHotspots?.();
+      },
+      setPartOffset(partId: string, offset: Vec3) {
+        const nextMap = {...partOffsetsRef.current, [partId]: offset};
+        partOffsetsRef.current = nextMap;
+        syncViewerTransforms(nextMap);
+        setPartOffsets(nextMap);
+      },
+      fitExploded(separateFraction: number) {
+        const el = ref.current;
+        if (!el) return;
+        const cur = safeOrbit(el);
+        el.setAttribute('camera-orbit', figure.cameraOrbit ?? DEFAULT_ORBIT);
+        el.jumpCameraToGoal?.();
+        const base = safeOrbit(el);
+        if (!base) return;
+        const scale = zoom.current * (1 + Math.max(0, Math.min(1, separateFraction)) * 0.55);
+        const theta = cur ? cur.theta : base.theta;
+        const phi = cur ? cur.phi : base.phi;
+        el.setAttribute('camera-orbit', `${theta}rad ${phi}rad ${base.radius * scale}m`);
+        el.jumpCameraToGoal?.();
+        el.updateHotspots?.();
+      },
+      reset() {
+        resetAll();
+      },
+      getSnapshot() {
+        return {
+          cameraOrbit: safeOrbit(ref.current!),
+          partOffsets: {...partOffsetsRef.current},
+        };
+      },
+    }),
+    [resetAll, syncViewerTransforms],
+  );
 
   const stageHint =
     !quizzing && tool === 'move'

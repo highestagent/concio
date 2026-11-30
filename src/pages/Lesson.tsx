@@ -9,6 +9,12 @@ import type {Box} from '../lib/gltfBounds';
 import {updateFigure} from '../lib/store';
 import type {ThreeLiveElement} from '../lib/threeLive';
 import {useFullscreen} from '../lib/useFullscreen';
+import {
+  applyStageAction,
+  type LessonStageEnv,
+  type StageAction,
+  type StageController,
+} from '../lib/webmcp';
 
 type Mode = 'explore' | 'steps' | 'quiz';
 
@@ -16,6 +22,7 @@ const NONE: string[] = [];
 
 export function Lesson({figure}: {figure: Figure}) {
   const workbenchRef = useRef<HTMLElement>(null);
+  const stageCtrlRef = useRef<StageController | null>(null);
   const {isFullscreen, toggle: toggleFullscreen} = useFullscreen(workbenchRef, {shortcutKey: 'f'});
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mode, setMode] = useState<Mode>('explore');
@@ -101,6 +108,36 @@ export function Lesson({figure}: {figure: Figure}) {
     [figure.id, figure.verified, figure.thumbnail],
   );
 
+  const stageEnv: LessonStageEnv = {
+    figure,
+    mode,
+    selectedPartId: selected,
+    isolate,
+    showLabels,
+    separatePercent: separateInput,
+    sliceAxis,
+    slicePos,
+    layersOn,
+    sceneBounds,
+    stageRef: stageCtrlRef,
+    setMode,
+    setSelectedPartId: setSelected,
+    setIsolate,
+    setShowLabels,
+    setSeparatePercent: setSeparateInput,
+    setSliceAxis,
+    setSlicePos,
+    setLayersOn,
+  };
+
+  const onShowOnFigure = useCallback(
+    (action: StageAction) => {
+      applyStageAction(stageEnv, action);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [figure, mode, selected, isolate, showLabels, separateInput, sliceAxis, slicePos, layersOn, sceneBounds],
+  );
+
   return (
     <div className="app">
       <header className="topbar">
@@ -165,6 +202,7 @@ export function Lesson({figure}: {figure: Figure}) {
             onPickPart={onPickPart}
             onLoaded={onLoaded}
             onBoundsChange={setSceneBounds}
+            controllerRef={stageCtrlRef}
             captionNote={quizzing ? 'Labels hidden during the quiz' : undefined}
           />
           {!quizzing && (
@@ -317,7 +355,7 @@ export function Lesson({figure}: {figure: Figure}) {
             </section>
           )}
 
-          <Tutor figure={figure} part={part} />
+          <Tutor figure={figure} part={part} onShowOnFigure={onShowOnFigure} />
           </>
           )}
         </aside>
