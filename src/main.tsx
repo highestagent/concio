@@ -18,6 +18,16 @@ if (import.meta.env.DEV) {
   });
 }
 
+// Production only: the service worker caches the built app so Concio relaunches
+// offline, where study runs on Gemini Nano. In dev it would serve stale modules.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // No service worker (private mode, blocked storage): the app still works online.
+    });
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
