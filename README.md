@@ -12,8 +12,9 @@ Visual learners understand a water molecule when they can turn it around and see
 
 ## What you can do
 
-- **Browse verified figures.** Six hand-checked figures ship with the app: water, methane, benzene, the sodium chloride lattice, the DNA double helix, and s and p atomic orbitals.
-- **Explore.** Rotate and zoom, tap a part (or its numbered callout) to read its facts and notes, show or hide layers, and pull the parts apart with a slider.
+- **Browse verified figures.** 56 hand-checked figures across Chemistry, Biology, Physics, Earth science, Engineering, and Math ship with the app—including hyperrealistic PBR 3D anatomy models of the human heart, brain, and eye.
+- **Explore & dissect.** Orbit, pan, or grab and move individual parts in 3D, slice open interiors along X/Y/Z cross-section planes, isolate parts, toggle layers, pull models apart with a slider, or enter full-screen workbench mode.
+- **Study PDFs & get grilled.** Drop a textbook chapter or paper to highlight passages, get Socratic AI grilling with saved margin notes, or turn a highlighted paragraph into an interactive 3D figure.
 - **Ask the tutor.** Ask anything about the selected part. Answers are grounded in the figure's checked notes.
 - **Take the quiz.** Tap the right part on the figure, choose an answer, or explain in your own words. Wrong answers get a hint, not the answer; typed answers are graded as correct, partly right or incorrect, with feedback.
 - **Build your own figure.** Describe a concept ("ammonia and its lone pair", "why CO₂ is linear"). Gemini plans the lesson, writes the 3D scene and the quiz, an automatic check verifies the geometry, and the figure is saved to your library, clearly labeled *AI-generated · not reviewed*.
