@@ -10,12 +10,18 @@ export type FigureBuildState =
   | {status: 'done'; topic: string; figureId: string; title: string}
   | {status: 'error'; topic: string; message: string; refused: boolean; onGrillFallback?: () => void};
 
+export interface NotePendingState {
+  kind: 'start' | 'reply' | 'wrap';
+  error?: string;
+  failedReply?: string;
+}
+
 interface Props {
   pageCount: number;
   currentPage: number;
   notes: GrillNote[];
   activeNote: GrillNote | null;
-  pendingState: {noteId: string; kind: 'start' | 'reply' | 'wrap'; error?: string} | null;
+  activePending: NotePendingState | null;
   figureBuild: FigureBuildState | null;
   onSelectNote: (noteId: string | null) => void;
   onJumpToNote: (note: GrillNote) => void;
@@ -46,7 +52,7 @@ export function GrillPanel({
   currentPage,
   notes,
   activeNote,
-  pendingState,
+  activePending,
   figureBuild,
   onSelectNote,
   onJumpToNote,
@@ -80,7 +86,13 @@ export function GrillPanel({
     if (!manualOpen) setManualPage(currentPage);
   }, [currentPage, manualOpen]);
 
-  const busyForActive = activeNote && pendingState?.noteId === activeNote.id ? pendingState : null;
+  useEffect(() => {
+    if (activePending?.failedReply) {
+      setReplyDraft((cur) => cur || activePending.failedReply!);
+    }
+  }, [activePending?.failedReply]);
+
+  const busyForActive = activePending;
   const userReplies = activeNote ? activeNote.turns.filter((t) => t.role === 'user').length : 0;
 
   function submitReply(e: FormEvent) {
@@ -186,6 +198,22 @@ export function GrillPanel({
               ),
             )}
 
+            {activeNote.turns.length === 0 && !busyForActive && !activeNote.figureId && (
+              <div className="answer answer--error">
+                <p>No question was generated for this passage yet.</p>
+                <button
+                  type="button"
+                  className="btn btn--secondary feedback__next"
+                  onClick={() => {
+                    warmUpDeviceModel();
+                    onRetryStart(activeNote);
+                  }}
+                >
+                  Ask question
+                </button>
+              </div>
+            )}
+
             {busyForActive && !busyForActive.error && (
               <div className="answer" role="status" aria-label="AI is thinking">
                 <span className="typing" aria-hidden="true">
@@ -201,18 +229,23 @@ export function GrillPanel({
                 <p>
                   <strong>Couldn’t reach the tutor.</strong> {busyForActive.error}
                 </p>
-                {busyForActive.kind === 'start' && (
-                  <button
-                    type="button"
-                    className="btn btn--secondary"
-                    onClick={() => {
-                      warmUpDeviceModel();
+                <button
+                  type="button"
+                  className="btn btn--secondary feedback__next"
+                  onClick={() => {
+                    warmUpDeviceModel();
+                    if (busyForActive.kind === 'start') {
                       onRetryStart(activeNote);
-                    }}
-                  >
-                    Try again
-                  </button>
-                )}
+                    } else if (busyForActive.kind === 'reply' && busyForActive.failedReply) {
+                      setReplyDraft('');
+                      onSubmitReply(activeNote, busyForActive.failedReply);
+                    } else if (busyForActive.kind === 'wrap') {
+                      onWrapUp(activeNote);
+                    }
+                  }}
+                >
+                  Try again
+                </button>
               </div>
             )}
           </div>

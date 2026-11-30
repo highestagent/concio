@@ -11,7 +11,7 @@ import {
 } from '../lib/pdfStore';
 import {saveFigure} from '../lib/store';
 import {NanoChip, NetworkChip} from '../components/Chips';
-import {GrillPanel, type FigureBuildState} from '../components/GrillPanel';
+import {GrillPanel, type FigureBuildState, type NotePendingState} from '../components/GrillPanel';
 import {Icon} from '../components/Icon';
 import {PdfViewport} from '../components/PdfViewport';
 import {SelectionDialog, type PendingSelection} from '../components/SelectionDialog';
@@ -30,15 +30,31 @@ export function Reader({doc}: {doc: PdfDoc}) {
 
   const [pendingSel, setPendingSel] = useState<PendingSelection | null>(null);
   const [anchorPos, setAnchorPos] = useState<{x: number; y: number} | null>(null);
-  const [pendingState, setPendingState] = useState<{
-    noteId: string;
-    kind: 'start' | 'reply' | 'wrap';
-    error?: string;
-  } | null>(null);
+  const [pendingByNote, setPendingByNote] = useState<Record<string, NotePendingState>>({});
   const [figureBuild, setFigureBuild] = useState<FigureBuildState | null>(null);
 
-  const runRef = useRef(0);
+  const runByNoteRef = useRef<Record<string, number>>({});
   const activeNote = useMemo(() => notes.find((n) => n.id === activeNoteId) ?? null, [notes, activeNoteId]);
+
+  const nextReq = useCallback((noteId: string) => {
+    const next = (runByNoteRef.current[noteId] ?? 0) + 1;
+    runByNoteRef.current[noteId] = next;
+    return next;
+  }, []);
+
+  const isLatestReq = useCallback((noteId: string, reqId: number) => runByNoteRef.current[noteId] === reqId, []);
+
+  const setNotePending = useCallback((noteId: string, state: NotePendingState | null) => {
+    setPendingByNote((prev) => {
+      if (!state) {
+        if (!(noteId in prev)) return prev;
+        const copy = {...prev};
+        delete copy[noteId];
+        return copy;
+      }
+      return {...prev, [noteId]: state};
+    });
+  }, []);
 
   const jumpTo = useCallback((page: number, noteId?: string) => {
     const clamped = Math.min(Math.max(1, page), doc.pageCount);
@@ -80,59 +96,58 @@ export function Reader({doc}: {doc: PdfDoc}) {
       saveGrillNote(note);
       setActiveNoteId(note.id);
 
-      const reqId = ++runRef.current;
-      setPendingState({noteId: note.id, kind: 'start'});
+      const reqId = nextReq(note.id);
+      setNotePending(note.id, {kind: 'start'});
       try {
         const answer = await startGrill(doc.title, sel.quote, sel.context);
-        if (reqId !== runRef.current) return;
+        if (!isLatestReq(note.id, reqId)) return;
         const turn: GrillTurn = {role: 'ai', text: answer.text, where: answer.where, at: Date.now()};
         updateGrillNote(note.id, {turns: [turn]});
-        setPendingState(null);
+        setNotePending(note.id, null);
       } catch (err) {
-        if (reqId !== runRef.current) return;
-        setPendingState({
-          noteId: note.id,
+        if (!isLatestReq(note.id, reqId)) return;
+        setNotePending(note.id, {
           kind: 'start',
           error: err instanceof Error ? err.message : String(err),
         });
       }
     },
-    [doc.id, doc.title, dismissDialog],
+    [doc.id, doc.title, dismissDialog, nextReq, isLatestReq, setNotePending],
   );
 
   const retryStart = useCallback(
     async (note: GrillNote) => {
-      const reqId = ++runRef.current;
-      setPendingState({noteId: note.id, kind: 'start'});
+      const reqId = nextReq(note.id);
+      setNotePending(note.id, {kind: 'start'});
       try {
         const answer = await startGrill(doc.title, note.quote, note.context);
-        if (reqId !== runRef.current) return;
+        if (!isLatestReq(note.id, reqId)) return;
         const turn: GrillTurn = {role: 'ai', text: answer.text, where: answer.where, at: Date.now()};
         updateGrillNote(note.id, {turns: [turn]});
-        setPendingState(null);
+        setNotePending(note.id, null);
       } catch (err) {
-        if (reqId !== runRef.current) return;
-        setPendingState({
-          noteId: note.id,
+        if (!isLatestReq(note.id, reqId)) return;
+        setNotePending(note.id, {
           kind: 'start',
           error: err instanceof Error ? err.message : String(err),
         });
       }
     },
-    [doc.title],
+    [doc.title, nextReq, isLatestReq, setNotePending],
   );
 
   const submitReply = useCallback(
     async (note: GrillNote, replyText: string) => {
+      const baseTurns = note.turns;
       const userTurn: GrillTurn = {role: 'user', text: replyText, at: Date.now()};
-      const updatedTurns = [...note.turns, userTurn];
+      const updatedTurns = [...baseTurns, userTurn];
       updateGrillNote(note.id, {turns: updatedTurns, status: 'active'});
 
-      const reqId = ++runRef.current;
-      setPendingState({noteId: note.id, kind: 'reply'});
+      const reqId = nextReq(note.id);
+      setNotePending(note.id, {kind: 'reply'});
       try {
-        const res = await replyGrill(doc.title, note.quote, note.context, note.turns, replyText);
-        if (reqId !== runRef.current) return;
+        const res = await replyGrill(doc.title, note.quote, note.context, baseTurns, replyText);
+        if (!isLatestReq(note.id, reqId)) return;
         const aiText = res.followUp ? `${res.feedback}\n\n${res.followUp}` : res.feedback;
         const aiTurn: GrillTurn = {
           role: 'ai',
@@ -142,42 +157,43 @@ export function Reader({doc}: {doc: PdfDoc}) {
           at: Date.now(),
         };
         updateGrillNote(note.id, {turns: [...updatedTurns, aiTurn]});
-        setPendingState(null);
+        setNotePending(note.id, null);
       } catch (err) {
-        if (reqId !== runRef.current) return;
-        setPendingState({
-          noteId: note.id,
+        if (!isLatestReq(note.id, reqId)) return;
+        // Roll back the unanswered student turn so retrying never duplicates it.
+        updateGrillNote(note.id, {turns: baseTurns});
+        setNotePending(note.id, {
           kind: 'reply',
           error: err instanceof Error ? err.message : String(err),
+          failedReply: replyText,
         });
       }
     },
-    [doc.title],
+    [doc.title, nextReq, isLatestReq, setNotePending],
   );
 
   const wrapUp = useCallback(
     async (note: GrillNote) => {
-      const reqId = ++runRef.current;
-      setPendingState({noteId: note.id, kind: 'wrap'});
+      const reqId = nextReq(note.id);
+      setNotePending(note.id, {kind: 'wrap'});
       try {
         const summary = await summarizeGrill(doc.title, note.quote, note.turns);
-        if (reqId !== runRef.current) return;
+        if (!isLatestReq(note.id, reqId)) return;
         updateGrillNote(note.id, {
           takeaway: summary.text,
           takeawayWhere: summary.where,
           status: 'done',
         });
-        setPendingState(null);
+        setNotePending(note.id, null);
       } catch (err) {
-        if (reqId !== runRef.current) return;
-        setPendingState({
-          noteId: note.id,
+        if (!isLatestReq(note.id, reqId)) return;
+        setNotePending(note.id, {
           kind: 'wrap',
           error: err instanceof Error ? err.message : String(err),
         });
       }
     },
-    [doc.title],
+    [doc.title, nextReq, isLatestReq, setNotePending],
   );
 
   const buildFromSelection = useCallback(
@@ -189,6 +205,31 @@ export function Reader({doc}: {doc: PdfDoc}) {
       try {
         const fig = await buildFigure(topic, (step) => setFigureBuild({status: 'building', topic, step}));
         saveFigure(fig);
+        const existing = notes.find((n) => n.page === sel.page && n.quote === sel.quote);
+        if (existing) {
+          updateGrillNote(existing.id, {figureId: fig.id});
+          setActiveNoteId(existing.id);
+        } else {
+          const now = Date.now();
+          const figNote: GrillNote = {
+            id: `note-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            docId: doc.id,
+            number: nextNoteNumber(doc.id),
+            page: sel.page,
+            quote: sel.quote,
+            context: sel.context,
+            rects: sel.rects,
+            turns: [],
+            takeaway: `Built 3D figure: ${fig.title}`,
+            takeawayWhere: 'in_cloud',
+            status: 'done',
+            figureId: fig.id,
+            createdAt: now,
+            updatedAt: now,
+          };
+          saveGrillNote(figNote);
+          setActiveNoteId(figNote.id);
+        }
         setFigureBuild({status: 'done', topic, figureId: fig.id, title: fig.title});
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -203,7 +244,7 @@ export function Reader({doc}: {doc: PdfDoc}) {
         });
       }
     },
-    [beginGrill, dismissDialog],
+    [beginGrill, dismissDialog, doc.id, notes],
   );
 
   return (
@@ -314,11 +355,13 @@ export function Reader({doc}: {doc: PdfDoc}) {
             currentPage={currentPage}
             notes={notes}
             activeNote={activeNote}
-            pendingState={pendingState}
+            activePending={activeNote ? pendingByNote[activeNote.id] ?? null : null}
             figureBuild={figureBuild}
             onSelectNote={setActiveNoteId}
             onJumpToNote={(n) => jumpTo(n.page, n.id)}
             onDeleteNote={(n) => {
+              nextReq(n.id);
+              setNotePending(n.id, null);
               removeGrillNote(n.id);
               if (activeNoteId === n.id) setActiveNoteId(null);
             }}
