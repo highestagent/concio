@@ -3,6 +3,7 @@ import type {GrillNote, GrillVerdict} from '../data/types';
 import {warmUpDeviceModel} from '../lib/ai';
 import type {BuildStep} from '../lib/build';
 import {WhereChip} from './Chips';
+import {ConfirmDialog} from './ConfirmDialog';
 import {Icon} from './Icon';
 
 export type FigureBuildState =
@@ -74,6 +75,7 @@ export function GrillPanel({
   const [manualPage, setManualPage] = useState(currentPage);
   const [manualQuote, setManualQuote] = useState('');
   const [manualError, setManualError] = useState('');
+  const [noteToDelete, setNoteToDelete] = useState<GrillNote | null>(null);
 
   useEffect(() => {
     setReplyDraft('');
@@ -151,9 +153,7 @@ export function GrillPanel({
                 type="button"
                 className="icon-btn icon-btn--sm"
                 aria-label={`Delete note ${activeNote.number}`}
-                onClick={() => {
-                  if (window.confirm(`Delete Note #${activeNote.number}?`)) onDeleteNote(activeNote);
-                }}
+                onClick={() => setNoteToDelete(activeNote)}
               >
                 <Icon name="trash" size={16} />
               </button>
@@ -462,6 +462,19 @@ export function GrillPanel({
           </div>
         </section>
       )}
+
+      <ConfirmDialog
+        open={noteToDelete !== null}
+        eyebrow="DELETE GRILL NOTE"
+        title={noteToDelete ? `Delete Note #${noteToDelete.number} (p. ${noteToDelete.page})?` : 'Delete note?'}
+        quote={noteToDelete?.quote}
+        description="This deletes the highlight pin, AI grill thread, and your margin note from this browser."
+        confirmLabel="Delete note"
+        onConfirm={() => {
+          if (noteToDelete) onDeleteNote(noteToDelete);
+        }}
+        onClose={() => setNoteToDelete(null)}
+      />
     </>
   );
 }

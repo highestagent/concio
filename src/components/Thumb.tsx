@@ -7,8 +7,19 @@ import {MATH_ART} from './thumbs/math';
 import {PHYSICS_ART} from './thumbs/physics';
 
 /** Line-drawn plate thumbnails for the verified figures; snapshots for generated ones. */
-export function Thumb({figure}: {figure: Figure}) {
-  if (figure.thumbnail) return <img src={figure.thumbnail} alt="" className="thumb__img" />;
+export function Thumb({figure, lazy = false}: {figure: Figure; lazy?: boolean}) {
+  if (figure.thumbnail) {
+    return (
+      <img
+        src={figure.thumbnail}
+        alt=""
+        width={320}
+        height={168}
+        loading={lazy ? 'lazy' : undefined}
+        className="thumb__img"
+      />
+    );
+  }
   const art = ART[figure.id];
   if (art)
     return (
