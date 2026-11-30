@@ -1,0 +1,292 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // All user data is strictly scoped under /users/{userId} with
+    // owner-only access (request.auth != null && request.auth.uid == userId).
+    //
+    // 1. Collection: users
+    //    Document ID: {userId} (Firebase Auth UID)
+    //    Fields:
+    //      - displayName: string (optional, <= 256 chars)
+    //      - email: string (optional, <= 256 chars)
+    //      - photoURL: string (optional, <= 512 chars)
+    //      - updatedAt: int | float (required, epoch ms)
+    //
+    // 2. Collection: users/{userId}/figures
+    //    Document ID: {figureId}
+    //    Fields:
+    //      - id: string (required, == figureId, <= 120 chars, immutable)
+    //      - number: int (required, >= 1)
+    //      - title: string (required, 1..200 chars)
+    //      - subject: string (required, enum of 6 STEM subjects)
+    //      - caption: string (required, <= 300 chars)
+    //      - verified: bool (required, must be false for user figures)
+    //      - script: string (required, <= 60000 chars)
+    //      - parts: list (required, 1..20 items)
+    //      - modelUrl: string (optional, <= 300 chars)
+    //      - layers: list (optional, <= 12 items)
+    //      - questions: list (optional, <= 10 items)
+    //      - cameraOrbit: string (optional, <= 80 chars)
+    //      - prompt: string (optional, <= 600 chars)
+    //      - createdAt: int | float (optional, immutable once set)
+    //      - thumbnail: string (optional, <= 200000 chars)
+    //      - builtWith: string (optional, <= 100 chars)
+    //      - updatedAt: int | float (optional)
+    //
+    // 3. Collection: users/{userId}/quizResults
+    //    Document ID: {figureId}
+    //    Fields:
+    //      - figureId: string (required, == path figureId, <= 100 chars)
+    //      - score: int | float (required, 0..total)
+    //      - total: int (required, 1..50)
+    //      - at: int | float (required, epoch ms)
+    //
+    // 4. Collection: users/{userId}/pdfs
+    //    Document ID: {docId}
+    //    Fields:
+    //      - id: string (required, == docId, <= 120 chars, immutable)
+    //      - title: string (required, 1..300 chars)
+    //      - fileName: string (required, 1..300 chars)
+    //      - pageCount: int (required, 1..5000)
+    //      - sizeBytes: int (required, >= 1)
+    //      - createdAt: int | float (required, immutable)
+    //      - thumbnail: string (optional, <= 200000 chars)
+    //      - updatedAt: int | float (optional)
+    //
+    // 5. Collection: users/{userId}/notes
+    //    Document ID: {noteId}
+    //    Fields:
+    //      - id: string (required, == noteId, <= 120 chars, immutable)
+    //      - docId: string (required, 1..120 chars, immutable)
+    //      - number: int (required, >= 1)
+    //      - page: int (required, >= 1)
+    //      - quote: string (required, <= 4000 chars)
+    //      - context: string (required, <= 6000 chars)
+    //      - rects: list (required, <= 200 items)
+    //      - turns: list (required, <= 100 items)
+    //      - status: string (required, 'active' | 'done')
+    //      - createdAt: int | float (required, immutable)
+    //      - updatedAt: int | float (required)
+    //      - takeaway: string (optional, <= 4000 chars)
+    //      - takeawayWhere: string (optional, 'on_device' | 'in_cloud')
+    //      - userNote: string (optional, <= 4000 chars)
+    //      - figureId: string (optional, <= 120 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isNumeric(val) {
+      return val is int || val is float;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalNumeric(data, field) {
+      return !(field in data) || isNumeric(data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(data, [
+               'displayName', 'email', 'photoURL', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, ['updatedAt']) &&
+             isNumeric(data.updatedAt) &&
+             isValidOptionalString(data, 'displayName', 0, 256) &&
+             isValidOptionalString(data, 'email', 0, 256) &&
+             isValidOptionalString(data, 'photoURL', 0, 512);
+    }
+
+    function isValidFigure(data, figureId) {
+      return hasOnlyAllowedFields(data, [
+               'id', 'number', 'title', 'subject', 'caption', 'verified',
+               'script', 'modelUrl', 'parts', 'layers', 'questions',
+               'cameraOrbit', 'prompt', 'createdAt', 'thumbnail',
+               'builtWith', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'id', 'number', 'title', 'subject', 'caption', 'verified',
+               'script', 'parts'
+             ]) &&
+             isValidString(data.id, 1, 120) &&
+             data.id == figureId &&
+             data.verified is bool &&
+             data.verified == false &&
+             data.number is int &&
+             data.number >= 1 &&
+             isValidString(data.title, 1, 200) &&
+             data.subject is string &&
+             data.subject in [
+               'Chemistry', 'Biology', 'Physics',
+               'Engineering', 'Math', 'Earth science'
+             ] &&
+             isValidString(data.caption, 0, 300) &&
+             isValidString(data.script, 0, 60000) &&
+             data.parts is list &&
+             data.parts.size() >= 1 &&
+             data.parts.size() <= 20 &&
+             isValidOptionalString(data, 'modelUrl', 0, 300) &&
+             (!('layers' in data) || (data.layers is list && data.layers.size() <= 12)) &&
+             (!('questions' in data) || (data.questions is list && data.questions.size() <= 10)) &&
+             isValidOptionalString(data, 'cameraOrbit', 0, 80) &&
+             isValidOptionalString(data, 'prompt', 0, 600) &&
+             isValidOptionalNumeric(data, 'createdAt') &&
+             isValidOptionalString(data, 'thumbnail', 0, 200000) &&
+             isValidOptionalString(data, 'builtWith', 0, 100) &&
+             isValidOptionalNumeric(data, 'updatedAt');
+    }
+
+    function isValidQuizResult(data, expectedFigureId) {
+      return hasOnlyAllowedFields(data, ['figureId', 'score', 'total', 'at']) &&
+             hasRequiredFields(data, ['figureId', 'score', 'total', 'at']) &&
+             isValidString(data.figureId, 1, 100) &&
+             data.figureId == expectedFigureId &&
+             data.total is int &&
+             data.total >= 1 &&
+             data.total <= 50 &&
+             isNumeric(data.score) &&
+             data.score >= 0 &&
+             data.score <= data.total &&
+             isNumeric(data.at);
+    }
+
+    function isValidPdfDoc(data, docId) {
+      return hasOnlyAllowedFields(data, [
+               'id', 'title', 'fileName', 'pageCount', 'sizeBytes',
+               'thumbnail', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'id', 'title', 'fileName', 'pageCount', 'sizeBytes', 'createdAt'
+             ]) &&
+             isValidString(data.id, 1, 120) &&
+             data.id == docId &&
+             isValidString(data.title, 1, 300) &&
+             isValidString(data.fileName, 1, 300) &&
+             data.pageCount is int &&
+             data.pageCount >= 1 &&
+             data.pageCount <= 5000 &&
+             data.sizeBytes is int &&
+             data.sizeBytes >= 1 &&
+             isNumeric(data.createdAt) &&
+             isValidOptionalString(data, 'thumbnail', 0, 200000) &&
+             isValidOptionalNumeric(data, 'updatedAt');
+    }
+
+    function isValidNote(data, noteId) {
+      return hasOnlyAllowedFields(data, [
+               'id', 'docId', 'number', 'page', 'quote', 'context',
+               'rects', 'turns', 'takeaway', 'takeawayWhere', 'userNote',
+               'status', 'figureId', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(data, [
+               'id', 'docId', 'number', 'page', 'quote', 'context',
+               'rects', 'turns', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 120) &&
+             data.id == noteId &&
+             isValidString(data.docId, 1, 120) &&
+             data.number is int &&
+             data.number >= 1 &&
+             data.page is int &&
+             data.page >= 1 &&
+             isValidString(data.quote, 0, 4000) &&
+             isValidString(data.context, 0, 6000) &&
+             data.rects is list &&
+             data.rects.size() <= 200 &&
+             data.turns is list &&
+             data.turns.size() <= 100 &&
+             data.status is string &&
+             data.status in ['active', 'done'] &&
+             isNumeric(data.createdAt) &&
+             isNumeric(data.updatedAt) &&
+             isValidOptionalString(data, 'takeaway', 0, 4000) &&
+             (!('takeawayWhere' in data) || (
+               data.takeawayWhere is string &&
+               data.takeawayWhere in ['on_device', 'in_cloud']
+             )) &&
+             isValidOptionalString(data, 'userNote', 0, 4000) &&
+             isValidOptionalString(data, 'figureId', 0, 120);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User-Scoped Collections
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUserProfile(request.resource.data);
+
+      match /figures/{figureId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidFigure(request.resource.data, figureId);
+        allow update: if isOwner(userId) &&
+                         isValidFigure(request.resource.data, figureId) &&
+                         (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+      }
+
+      match /quizResults/{figureId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidQuizResult(request.resource.data, figureId);
+      }
+
+      match /pdfs/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidPdfDoc(request.resource.data, docId);
+        allow update: if isOwner(userId) &&
+                         isValidPdfDoc(request.resource.data, docId) &&
+                         request.resource.data.createdAt == resource.data.createdAt;
+      }
+
+      match /notes/{noteId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidNote(request.resource.data, noteId);
+        allow update: if isOwner(userId) &&
+                         isValidNote(request.resource.data, noteId) &&
+                         request.resource.data.createdAt == resource.data.createdAt &&
+                         request.resource.data.docId == resource.data.docId;
+      }
+    }
+  }
+}

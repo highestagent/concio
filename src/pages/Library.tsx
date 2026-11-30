@@ -1,4 +1,5 @@
 import {useMemo, useRef, useState, type DragEvent, type FormEvent} from 'react';
+import {AccountMenu} from '../components/AccountMenu';
 import {NanoChip, NetworkChip} from '../components/Chips';
 import {ConfirmDialog} from '../components/ConfirmDialog';
 import {Icon} from '../components/Icon';
@@ -176,6 +177,7 @@ export function Library({go}: {go(to: string): void}) {
           <div className="topbar__right">
             <NetworkChip />
             <NanoChip />
+            <AccountMenu />
           </div>
         </div>
       </header>

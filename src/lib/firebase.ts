@@ -1,5 +1,7 @@
 import {initializeApp} from 'firebase/app';
 import {initializeAppCheck, ReCaptchaEnterpriseProvider} from 'firebase/app-check';
+import {getAuth} from 'firebase/auth';
+import {getFirestore} from 'firebase/firestore';
 import {
   getAI,
   getGenerativeModel,
@@ -34,6 +36,9 @@ initializeAppCheck(firebaseApp, {
   provider: new ReCaptchaEnterpriseProvider(siteKey || 'debug-only'),
   isTokenAutoRefreshEnabled: true,
 });
+
+export const auth = getAuth(firebaseApp);
+export const db = getFirestore(firebaseApp);
 
 const ai = getAI(firebaseApp, {backend: new GoogleAIBackend()});
 

@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {AccountMenu} from '../components/AccountMenu';
 import {NanoChip, NetworkChip, VerifiedChip} from '../components/Chips';
 import {Icon} from '../components/Icon';
 import {QuestionCard, QuizPanel, useQuiz} from '../components/Quiz';
@@ -179,6 +180,7 @@ export function Lesson({figure}: {figure: Figure}) {
         <div className="topbar__right">
           <NetworkChip />
           <NanoChip />
+          <AccountMenu />
         </div>
       </header>
 

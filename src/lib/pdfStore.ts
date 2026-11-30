@@ -63,7 +63,7 @@ export async function deletePdfBlob(id: string): Promise<void> {
   }
 }
 
-/* ---------- localStorage metadata + grill notes ---------- */
+/* ---------- localStorage metadata + grill notes + optional Firestore mirror ---------- */
 
 const DOCS_KEY = 'concio.docs.v1';
 const DOCS_EVENT = 'concio:docs';
@@ -72,6 +72,20 @@ const NOTES_EVENT = 'concio:notes';
 
 let docsCache: PdfDoc[] | null = null;
 let notesCache: GrillNote[] | null = null;
+
+export interface PdfCloudSync {
+  savePdfDoc(doc: PdfDoc): void;
+  removePdfDoc(id: string): void;
+  saveGrillNote(note: GrillNote): void;
+  updateGrillNote(id: string, patch: Partial<GrillNote> & {updatedAt: number}): void;
+  removeGrillNote(id: string): void;
+}
+
+let cloudSink: PdfCloudSync | null = null;
+
+export function registerPdfCloudSync(sink: PdfCloudSync | null) {
+  cloudSink = sink;
+}
 
 function readDocs(): PdfDoc[] {
   if (docsCache) return docsCache;
@@ -117,7 +131,7 @@ function writeNotes(notes: GrillNote[]) {
 
 function subscribeDocs(onChange: () => void) {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === DOCS_KEY) {
+    if (e.key === null || e.key === DOCS_KEY) {
       docsCache = null;
       onChange();
     }
@@ -132,7 +146,7 @@ function subscribeDocs(onChange: () => void) {
 
 function subscribeNotes(onChange: () => void) {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === NOTES_KEY) {
+    if (e.key === null || e.key === NOTES_KEY) {
       notesCache = null;
       onChange();
     }
@@ -153,19 +167,37 @@ export function findPdfDoc(id: string): PdfDoc | undefined {
   return readDocs().find((d) => d.id === id);
 }
 
+export function readLocalPdfDocsSnapshot(): PdfDoc[] {
+  return [...readDocs()];
+}
+
+export function hydratePdfDocsFromCloud(docs: PdfDoc[]) {
+  writeDocs(docs);
+}
+
 export function savePdfDoc(doc: PdfDoc) {
   const rest = readDocs().filter((d) => d.id !== doc.id);
   writeDocs([doc, ...rest]);
+  cloudSink?.savePdfDoc(doc);
 }
 
 export function removePdfDoc(id: string) {
   writeDocs(readDocs().filter((d) => d.id !== id));
   writeNotes(readNotes().filter((n) => n.docId !== id));
   void deletePdfBlob(id).catch(() => {});
+  cloudSink?.removePdfDoc(id);
 }
 
 export function useAllNotes(): GrillNote[] {
   return useSyncExternalStore(subscribeNotes, readNotes);
+}
+
+export function readLocalGrillNotesSnapshot(): GrillNote[] {
+  return [...readNotes()];
+}
+
+export function hydrateGrillNotesFromCloud(notes: GrillNote[]) {
+  writeNotes(notes);
 }
 
 export function getDocNotes(docId: string): GrillNote[] {
@@ -177,14 +209,31 @@ export function getDocNotes(docId: string): GrillNote[] {
 export function saveGrillNote(note: GrillNote) {
   const rest = readNotes().filter((n) => n.id !== note.id);
   writeNotes([...rest, note]);
+  cloudSink?.saveGrillNote(note);
 }
 
 export function updateGrillNote(id: string, patch: Partial<GrillNote>) {
-  writeNotes(readNotes().map((n) => (n.id === id ? {...n, ...patch, updatedAt: Date.now()} : n)));
+  const updatedAt = Date.now();
+  writeNotes(readNotes().map((n) => (n.id === id ? {...n, ...patch, updatedAt} : n)));
+  cloudSink?.updateGrillNote(id, {...patch, updatedAt});
 }
 
 export function removeGrillNote(id: string) {
   writeNotes(readNotes().filter((n) => n.id !== id));
+  cloudSink?.removeGrillNote(id);
+}
+
+export function resetLocalPdfMetadataAndNotes() {
+  docsCache = [];
+  notesCache = [];
+  try {
+    localStorage.removeItem(DOCS_KEY);
+    localStorage.removeItem(NOTES_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+  window.dispatchEvent(new Event(DOCS_EVENT));
+  window.dispatchEvent(new Event(NOTES_EVENT));
 }
 
 export function nextNoteNumber(docId: string): number {

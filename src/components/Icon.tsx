@@ -115,6 +115,25 @@ const paths = {
   grab: (
     <path d="M18 11V7.5a1.5 1.5 0 0 0-3 0V10M15 10V5.5a1.5 1.5 0 0 0-3 0V10M12 10V6.5a1.5 1.5 0 0 0-3 0V12l-1.8-1.8a1.5 1.5 0 0 0-2.1 2.1l4.4 4.4A5 5 0 0 0 13 18h2a5 5 0 0 0 5-5v-2a1.5 1.5 0 0 0-3 0" />
   ),
+  logOut: (
+    <>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </>
+  ),
+  cloudCheck: (
+    <>
+      <path d="M18 18H7a5 5 0 1 1 1.1-9.9A6 6 0 0 1 19.5 11a3.8 3.8 0 0 1-1.5 7z" />
+      <path d="M9.5 13.2l1.8 1.8 3.4-3.6" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -134,6 +153,30 @@ export function Icon({name, size = 18, strokeWidth = 2}: {name: IconName; size?:
       focusable="false"
     >
       {paths[name]}
+    </svg>
+  );
+}
+
+/** Official 4-color Google G mark for Sign-in controls. */
+export function GoogleMark({size = 18}: {size?: number}) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        fill="#4285F4"
+        d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.58-5.15 3.58-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.87-3.01c-1.07.72-2.45 1.14-4.07 1.14-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.26A7.2 7.2 0 0 1 4.9 12c0-.78.14-1.54.37-2.26V6.64H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.36l4-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.78c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.64l4 3.1C6.22 6.89 8.87 4.78 12 4.78z"
+      />
     </svg>
   );
 }

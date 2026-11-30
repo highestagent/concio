@@ -10,6 +10,7 @@ import {
   useAllNotes,
 } from '../lib/pdfStore';
 import {saveFigure} from '../lib/store';
+import {AccountMenu} from '../components/AccountMenu';
 import {NanoChip, NetworkChip} from '../components/Chips';
 import {GrillPanel, type FigureBuildState, type NotePendingState} from '../components/GrillPanel';
 import {Icon} from '../components/Icon';
@@ -284,6 +285,7 @@ export function Reader({doc}: {doc: PdfDoc}) {
         <div className="topbar__right">
           <NetworkChip />
           <NanoChip />
+          <AccountMenu />
         </div>
       </header>
 

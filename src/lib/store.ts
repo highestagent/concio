@@ -3,13 +3,26 @@ import {VERIFIED} from '../data/catalog';
 import type {Figure} from '../data/types';
 
 /**
- * The learner's own figures. Kept in localStorage for now so they survive
- * reloads and work offline; the same interface will sync through Firestore.
+ * The learner's own figures. Kept in localStorage for instant offline reads and
+ * mirrored to Cloud Firestore whenever the learner is signed in.
  */
 const KEY = 'concio.figures.v1';
 const CHANGE = 'concio:figures';
 
 let cache: Figure[] | null = null;
+
+export interface FigureCloudSync {
+  saveFigure(figure: Figure): void;
+  updateFigure(id: string, patch: Partial<Figure>): void;
+  removeFigure(id: string): void;
+  saveQuizResult(figureId: string, result: QuizResult): void;
+}
+
+let cloudSink: FigureCloudSync | null = null;
+
+export function registerFigureCloudSync(sink: FigureCloudSync | null) {
+  cloudSink = sink;
+}
 
 function read(): Figure[] {
   if (cache) return cache;
@@ -36,17 +49,28 @@ export function userFigures(): Figure[] {
   return read();
 }
 
+export function readLocalFiguresSnapshot(): Figure[] {
+  return [...read()];
+}
+
+export function hydrateFiguresFromCloud(figures: Figure[]) {
+  write(figures);
+}
+
 export function saveFigure(figure: Figure) {
   const rest = read().filter((f) => f.id !== figure.id);
   write([figure, ...rest]);
+  cloudSink?.saveFigure(figure);
 }
 
 export function updateFigure(id: string, patch: Partial<Figure>) {
   write(read().map((f) => (f.id === id ? {...f, ...patch} : f)));
+  cloudSink?.updateFigure(id, patch);
 }
 
 export function removeFigure(id: string) {
   write(read().filter((f) => f.id !== id));
+  cloudSink?.removeFigure(id);
 }
 
 export function findFigure(id: string): Figure | undefined {
@@ -59,8 +83,9 @@ export function nextFigureNumber(): number {
 
 function subscribe(onChange: () => void) {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      cache = null;
+    if (e.key === null || e.key === KEY || e.key === RESULTS_KEY) {
+      if (e.key === null || e.key === KEY) cache = null;
+      if (e.key === null || e.key === RESULTS_KEY) results = null;
       onChange();
     }
   };
@@ -97,12 +122,37 @@ function readResults(): Record<string, QuizResult> {
   return results;
 }
 
-export function saveQuizResult(figureId: string, result: QuizResult) {
-  results = {...readResults(), [figureId]: result};
+function writeResults(next: Record<string, QuizResult>) {
+  results = next;
   try {
     localStorage.setItem(RESULTS_KEY, JSON.stringify(results));
   } catch {
     // Keep the in-memory copy.
+  }
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+export function readLocalQuizResultsSnapshot(): Record<string, QuizResult> {
+  return {...readResults()};
+}
+
+export function hydrateQuizResultsFromCloud(next: Record<string, QuizResult>) {
+  writeResults(next);
+}
+
+export function saveQuizResult(figureId: string, result: QuizResult) {
+  writeResults({...readResults(), [figureId]: result});
+  cloudSink?.saveQuizResult(figureId, result);
+}
+
+export function resetLocalFiguresAndQuizzes() {
+  cache = [];
+  results = {};
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(RESULTS_KEY);
+  } catch {
+    // ignore storage restrictions
   }
   window.dispatchEvent(new Event(CHANGE));
 }

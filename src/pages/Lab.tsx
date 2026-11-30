@@ -1,4 +1,5 @@
 import {useRef, useState, type FormEvent} from 'react';
+import {AccountMenu} from '../components/AccountMenu';
 import {Icon} from '../components/Icon';
 import {buildLog, sceneProvider} from '../lib/ai';
 import {STAGE_CAPABILITIES, whenThreeLiveReady, type ThreeLiveElement} from '../lib/threeLive';
@@ -62,6 +63,9 @@ export function Lab({onHome}: {onHome(): void}) {
           </button>
           <span className="divider-v" aria-hidden="true" />
           <h1 className="fig-title">Lab · cloud build test</h1>
+        </div>
+        <div className="topbar__right">
+          <AccountMenu />
         </div>
       </header>
       <main className="lesson">

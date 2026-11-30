@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState, type CSSProperties} from 'react';
+import {useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type CSSProperties} from 'react';
 import type {GrillNote, HighlightRect} from '../data/types';
 import {
   openPdfDocument,
@@ -7,7 +7,7 @@ import {
   type PdfDocumentLoadingTask,
   type PdfDocumentProxy,
 } from '../lib/pdf';
-import {getPdfBlob} from '../lib/pdfStore';
+import {getPdfBlob, putPdfBlob} from '../lib/pdfStore';
 import type {PendingSelection} from './SelectionDialog';
 
 interface PageSize {
@@ -44,6 +44,8 @@ export function PdfViewport({
   const [pageSizes, setPageSizes] = useState<PageSize[]>([]);
   const [visiblePages, setVisiblePages] = useState<Set<number>>(() => new Set([1, 2]));
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const reattachId = useId();
 
   useEffect(() => {
     let alive = true;
@@ -57,7 +59,7 @@ export function PdfViewport({
       const buffer = await getPdfBlob(docId);
       if (!alive) return;
       if (!buffer) {
-        setLoadError('The PDF file is missing from this browser’s local storage.');
+        setLoadError('This PDF’s notes synced from your account, while the PDF file itself stays only on the browser where you opened it. Re-attach the PDF here to view pages.');
         return;
       }
       task = openPdfDocument(buffer);
@@ -86,7 +88,23 @@ export function PdfViewport({
       alive = false;
       void task?.destroy().catch(() => {});
     };
-  }, [docId]);
+  }, [docId, reloadNonce]);
+
+  const handleReattach = useCallback(
+    async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const buffer = await file.arrayBuffer();
+        await putPdfBlob(docId, buffer);
+        setReloadNonce((n) => n + 1);
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : 'Could not attach that PDF file.');
+      }
+    },
+    [docId],
+  );
 
   // Lazy-render pages near the viewport and track the active page number.
   useEffect(() => {
@@ -220,6 +238,18 @@ export function PdfViewport({
     return (
       <div className="pdf-stage pdf-stage--empty" role="alert">
         <p className="build-error">{loadError}</p>
+        <div className="pdf-reattach">
+          <input
+            id={reattachId}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            onChange={(e) => void handleReattach(e)}
+          />
+          <label htmlFor={reattachId} className="btn btn--secondary">
+            Re-attach local PDF
+          </label>
+        </div>
       </div>
     );
   }
