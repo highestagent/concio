@@ -1,9 +1,9 @@
 import {useRef, useState, type FormEvent} from 'react';
 import type {Figure, Part} from '../data/types';
 import {askTutor, warmUpDeviceModel, type TutorAnswer} from '../lib/ai';
+import {webMcpFormAttrs, webMcpParamAttrs, type StageAction} from '../lib/webmcp';
 import {WhereChip} from './Chips';
 import {Icon} from './Icon';
-import type {StageAction} from '../lib/webmcp';
 
 type Exchange = {question: string} & ({state: 'thinking'} | ({state: 'done'} & TutorAnswer) | {state: 'error'; message: string});
 
@@ -110,12 +110,21 @@ export function Tutor({
         </>
       )}
 
-      <form className="ask" onSubmit={onSubmit} noValidate>
+      <form
+        className="ask"
+        onSubmit={onSubmit}
+        noValidate
+        {...webMcpFormAttrs(
+          'ask_figure_tutor',
+          `Asks Concio's hybrid AI tutor a STEM question grounded in the 3D figure "${figure.title}".`,
+        )}
+      >
         <label htmlFor="ask-input" className="sr-only">
           Ask a question about {subject}
         </label>
         <input
           id="ask-input"
+          name="question"
           type="text"
           value={draft}
           placeholder={part ? 'Ask anything about this part' : 'Ask anything about this figure'}
@@ -125,6 +134,7 @@ export function Tutor({
           }}
           aria-invalid={inputError ? true : undefined}
           aria-describedby={inputError ? 'ask-error' : undefined}
+          {...webMcpParamAttrs('Question to ask the STEM tutor about the current 3D figure or selected part.')}
         />
         <button type="submit" className="icon-btn icon-btn--solid" aria-label="Send question">
           <Icon name="arrowRight" />

@@ -1,5 +1,30 @@
 import type {Vec3} from '../gltfBounds';
 
+export interface JsonSchema {
+  type: 'object' | 'string' | 'number' | 'integer' | 'boolean' | 'array';
+  description?: string;
+  enum?: readonly (string | number)[];
+  minimum?: number;
+  maximum?: number;
+  items?: JsonSchema;
+  properties?: Record<string, JsonSchema>;
+  required?: readonly string[];
+}
+
+export interface WebMcpAnnotations {
+  readOnlyHint?: boolean;
+  consequentialHint?: boolean;
+  untrustedContentHint?: boolean;
+}
+
+export interface WebMcpTool<TArgs = Record<string, unknown>, TResult = unknown> {
+  name: string;
+  description: string;
+  inputSchema: JsonSchema;
+  annotations?: WebMcpAnnotations;
+  execute(args: TArgs): TResult | Promise<TResult>;
+}
+
 /** Imperative handle exposed by <Stage> so WebMCP tools and the Tutor share one controller. */
 export interface StageController {
   setCameraOrbit(orbit: string): void;

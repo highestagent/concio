@@ -11,6 +11,8 @@ import type {ThreeLiveElement} from '../lib/threeLive';
 import {useFullscreen} from '../lib/useFullscreen';
 import {
   applyStageAction,
+  createStageTools,
+  useWebMcpTools,
   type LessonStageEnv,
   type StageAction,
   type StageController,
@@ -129,6 +131,8 @@ export function Lesson({figure}: {figure: Figure}) {
     setSlicePos,
     setLayersOn,
   };
+
+  useWebMcpTools(createStageTools(stageEnv));
 
   const onShowOnFigure = useCallback(
     (action: StageAction) => {

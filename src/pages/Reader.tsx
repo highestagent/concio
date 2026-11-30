@@ -16,6 +16,7 @@ import {Icon} from '../components/Icon';
 import {PdfViewport} from '../components/PdfViewport';
 import {SelectionDialog, type PendingSelection} from '../components/SelectionDialog';
 import {useFullscreen} from '../lib/useFullscreen';
+import {createPdfTools, useWebMcpTools} from '../lib/webmcp';
 
 export function Reader({doc}: {doc: PdfDoc}) {
   const readerRef = useRef<HTMLElement>(null);
@@ -249,6 +250,18 @@ export function Reader({doc}: {doc: PdfDoc}) {
       }
     },
     [beginGrill, dismissDialog, doc.id, notes],
+  );
+
+  useWebMcpTools(
+    createPdfTools({
+      doc,
+      currentPage,
+      notes,
+      jumpTo,
+      selectNote: setActiveNoteId,
+      startPassageGrill: beginGrill,
+      buildPassageFigure: buildFromSelection,
+    }),
   );
 
   return (

@@ -18,6 +18,51 @@ export function openPdfDocument(buffer: ArrayBuffer): PdfDocumentLoadingTask {
   return pdfjsLib.getDocument({data: new Uint8Array(buffer.slice(0))});
 }
 
+export interface PdfSearchHit {
+  page: number;
+  matchCount: number;
+  snippet: string;
+}
+
+/** Searches across all pages of a PDF ArrayBuffer (including unrendered pages). */
+export async function searchPdfPages(buffer: ArrayBuffer, query: string, maxHits = 10): Promise<PdfSearchHit[]> {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const task = openPdfDocument(buffer);
+  try {
+    const pdf = await task.promise;
+    const hits: PdfSearchHit[] = [];
+    for (let p = 1; p <= pdf.numPages && hits.length < maxHits; p++) {
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      const text = tc.items
+        .map((it) => ('str' in it ? it.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const lower = text.toLowerCase();
+      const firstIdx = lower.indexOf(needle);
+      if (firstIdx === -1) continue;
+
+      let matchCount = 0;
+      let pos = firstIdx;
+      while (pos !== -1) {
+        matchCount++;
+        pos = lower.indexOf(needle, pos + needle.length);
+      }
+
+      const start = Math.max(0, firstIdx - 70);
+      const end = Math.min(text.length, firstIdx + needle.length + 90);
+      const prefix = start > 0 ? '…' : '';
+      const suffix = end < text.length ? '…' : '';
+      hits.push({page: p, matchCount, snippet: `${prefix}${text.slice(start, end)}${suffix}`});
+    }
+    return hits;
+  } finally {
+    await task.destroy().catch(() => {});
+  }
+}
+
 /** Validates, thumbnails, and persists a user-selected PDF locally. */
 export async function importPdfFile(file: File): Promise<PdfDoc> {
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');

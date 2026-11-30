@@ -10,6 +10,7 @@ import {buildFigure, BuildRefused, type BuildStep} from '../lib/build';
 import {importPdfFile} from '../lib/pdf';
 import {removePdfDoc, useAllNotes, usePdfDocs} from '../lib/pdfStore';
 import {removeFigure, saveFigure, useQuizResults, useUserFigures, type QuizResult} from '../lib/store';
+import {createLibraryTools, useWebMcpTools, webMcpFormAttrs, webMcpParamAttrs} from '../lib/webmcp';
 
 const SUGGESTIONS = [
   {label: 'Ammonia lone pair', prompt: 'Ammonia molecule and its lone pair'},
@@ -143,6 +144,21 @@ export function Library({go}: {go(to: string): void}) {
     await buildFromTopic(text).catch(() => {});
   }
 
+  useWebMcpTools(
+    createLibraryTools({
+      userFigures: mine,
+      docs,
+      notes: allNotes,
+      quizResults: results,
+      go,
+      setFilter: (subj, q) => {
+        setSubjectFilter(subj);
+        setQuery(q);
+      },
+      buildNewFigure: buildFromTopic,
+    }),
+  );
+
   const stepIndex = build ? (build.step === 'repair' ? 2 : STEPS.findIndex((s) => s.key === build.step)) : -1;
   const hasSavedItems = docs.length > 0 || mine.length > 0;
 
@@ -187,6 +203,10 @@ export function Library({go}: {go(to: string): void}) {
             className="bench-composer"
             onSubmit={onBuild}
             noValidate
+            {...webMcpFormAttrs(
+              'build_3d_figure',
+              'Generates a new interactive 3D STEM figure, checked notes, and 5-question quiz from a topic prompt.',
+            )}
           >
             <div className="workbench__head">
               <label htmlFor="topic" className="mono workbench__eyebrow">
@@ -215,6 +235,7 @@ export function Library({go}: {go(to: string): void}) {
               aria-invalid={error?.kind === 'input' ? true : undefined}
               aria-describedby={error ? 'build-error' : undefined}
               disabled={!!build}
+              {...webMcpParamAttrs('STEM concept, molecule, organ, or mechanism to build in 3D.')}
             />
 
             <div className="bench-composer__bar">

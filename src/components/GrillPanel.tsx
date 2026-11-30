@@ -2,6 +2,7 @@ import {useEffect, useState, type FormEvent} from 'react';
 import type {GrillNote, GrillVerdict} from '../data/types';
 import {warmUpDeviceModel} from '../lib/ai';
 import type {BuildStep} from '../lib/build';
+import {webMcpFormAttrs, webMcpParamAttrs} from '../lib/webmcp';
 import {WhereChip} from './Chips';
 import {ConfirmDialog} from './ConfirmDialog';
 import {Icon} from './Icon';
@@ -421,18 +422,28 @@ export function GrillPanel({
             </button>
 
             {manualOpen && (
-              <form className="manual-grill__form" onSubmit={submitManual} noValidate>
+              <form
+                className="manual-grill__form"
+                onSubmit={submitManual}
+                noValidate
+                {...webMcpFormAttrs(
+                  'grill_pdf_passage',
+                  'Starts a Socratic AI grill session on a specific page and passage of the open PDF.',
+                )}
+              >
                 <div className="manual-grill__page">
                   <label htmlFor="manual-page" className="mono caption">
                     Page
                   </label>
                   <input
                     id="manual-page"
+                    name="page"
                     type="number"
                     min={1}
                     max={pageCount}
                     value={manualPage}
                     onChange={(e) => setManualPage(Number(e.target.value))}
+                    {...webMcpParamAttrs('1-based PDF page number where the passage appears.')}
                   />
                 </div>
                 <label htmlFor="manual-quote" className="sr-only">
@@ -440,6 +451,7 @@ export function GrillPanel({
                 </label>
                 <textarea
                   id="manual-quote"
+                  name="quote"
                   rows={3}
                   value={manualQuote}
                   placeholder="Paste or type a passage from the PDF (helpful for keyboard navigation or scanned pages)…"
@@ -447,6 +459,7 @@ export function GrillPanel({
                     setManualQuote(e.target.value);
                     if (manualError) setManualError('');
                   }}
+                  {...webMcpParamAttrs('Exact sentence or paragraph from the PDF to be grilled on.')}
                 />
                 {manualError && (
                   <p className="caption field-error" role="alert">

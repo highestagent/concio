@@ -11,8 +11,9 @@ if (import.meta.env.DEV) {
     import('./data/catalog'),
     import('./lib/threeLive'),
     import('./lib/gltfBounds'),
-  ]).then(([ai, fb, cat, tl, gb]) => {
-    (window as unknown as {__concio: unknown}).__concio = {...ai, ...fb, ...cat, ...tl, ...gb};
+    import('./lib/webmcp'),
+  ]).then(([ai, fb, cat, tl, gb, wmcp]) => {
+    (window as unknown as {__concio: unknown}).__concio = {...ai, ...fb, ...cat, ...tl, ...gb, ...wmcp};
   });
 }
 
