@@ -163,11 +163,20 @@ button {
 .chip--cloud {
   border: 1px solid var(--probe);
   color: var(--probe-ink);
+  background: transparent;
+}
+
+.chip--action {
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+
+.chip--action:hover {
+  background: var(--probe-tint);
 }
 
 .chip--verified {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
   height: 26px;
   font-size: 12px;
 }

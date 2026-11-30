@@ -17,7 +17,7 @@ let deviceModelRequested = false;
  * gesture, so call this from a click handler before any await.
  */
 export function warmUpDeviceModel(onProgress?: (fraction: number) => void): void {
-  if (deviceModelRequested) return;
+  if (deviceModelRequested && !onProgress) return;
   deviceModelRequested = true;
   studyModel.initializeDeviceModel(onProgress).catch(() => {
     // No on-device model on this browser: requests fall back to the cloud.
@@ -173,12 +173,10 @@ export async function gradeAnswer(question: string, reference: string, answer: s
     `Reference answer: ${reference}`,
     `Student answer: ${answer}`,
   ].join('\n');
-  const result = await studyModel.generateContent({
+  const {text, where} = await runStudy({
     contents: [{role: 'user', parts: [{type: 'text', text: prompt}]}],
     generationConfig: {responseMimeType: 'application/json', responseSchema: gradeSchema},
   });
-  const where = (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere;
-  const text = result.response.text();
   try {
     const parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim()) as {verdict?: string; feedback?: string};
     const verdict = (['correct', 'partly', 'incorrect'] as const).find((v) => v === parsed.verdict) ?? 'partly';
@@ -203,8 +201,8 @@ export async function quizHint(figure: Figure, question: string, given: string):
     `Question: ${question}`,
     `Their answer: ${given}`,
   ].join('\n');
-  const result = await studyModel.generateContent(prompt);
-  return {text: result.response.text().trim(), where: (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere};
+  const {text, where} = await runStudy(prompt);
+  return {text: text.trim(), where};
 }
 
 /* ---------- PDF highlight grilling (prefers on-device Gemini Nano) ---------- */
@@ -224,9 +222,8 @@ async function runStudy(
       where: (result.response.inferenceSource ?? 'in_cloud') as InferenceWhere,
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (!/too large|quota|context|length/i.test(msg)) throw err;
-    // Prompt exceeded on-device window (or stub limit): fall back to cloud study model.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw err;
+    // On-device session failed (context limit, JSON schema support, or model state): retry in cloud.
     const cloud = await buildModel(MODELS.fallback).generateContent(request);
     return {text: cloud.response.text(), where: 'in_cloud'};
   }

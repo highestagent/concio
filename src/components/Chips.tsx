@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {nanoAvailability, type InferenceWhere, type NanoAvailability} from '../lib/ai';
+import {nanoAvailability, warmUpDeviceModel, type InferenceWhere, type NanoAvailability} from '../lib/ai';
 import {Icon} from './Icon';
 
 /** Says where an AI answer ran. Every AI output in the app carries one. */
@@ -36,6 +36,7 @@ const nanoCopy: Record<NanoAvailability, string> = {
 /** Header status for the on-device model, refreshed while it downloads. */
 export function NanoChip() {
   const [status, setStatus] = useState<NanoAvailability | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -44,21 +45,42 @@ export function NanoChip() {
       const next = await nanoAvailability();
       if (!alive) return;
       setStatus(next);
-      if (next === 'downloading' || next === 'downloadable') timer = window.setTimeout(check, 4000);
+      if (next === 'available') setProgress(null);
+      if (next === 'downloading' || next === 'downloadable') timer = window.setTimeout(check, 3000);
     };
     void check();
     return () => {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [status]);
 
   if (!status) return null;
+  if (status === 'downloadable') {
+    return (
+      <button
+        type="button"
+        className="chip chip--cloud chip--action"
+        title="Click to load Gemini Nano for offline on-device study"
+        onClick={() => {
+          setStatus('downloading');
+          warmUpDeviceModel((fraction) => setProgress(fraction));
+        }}
+      >
+        <Icon name="chip" size={16} />
+        Load on-device tutor
+      </button>
+    );
+  }
   const onDevice = status === 'available';
+  const label =
+    status === 'downloading' && progress !== null
+      ? `Downloading Gemini Nano (${Math.round(progress * 100)}%)…`
+      : nanoCopy[status];
   return (
     <span className={`chip ${onDevice ? 'chip--device' : 'chip--cloud'}`} title="Where the study tutor runs">
       <Icon name={onDevice ? 'chip' : 'cloud'} size={16} />
-      {nanoCopy[status]}
+      {label}
     </span>
   );
 }
