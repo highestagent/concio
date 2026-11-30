@@ -23,10 +23,12 @@ export const firebaseApp = initializeApp({
 // Firebase AI Logic requires App Check. Local development uses a debug token:
 // the SDK prints it to the console once, and it is registered in the Firebase
 // console (App Check > Apps > Manage debug tokens).
-const siteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as string | undefined;
+const siteKey = (import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY as string | undefined)?.trim();
 if (import.meta.env.DEV) {
   (self as unknown as {FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string}).FIREBASE_APPCHECK_DEBUG_TOKEN =
     (import.meta.env.VITE_APPCHECK_DEBUG_TOKEN as string | undefined) || true;
+} else if (!siteKey) {
+  console.warn('Concio: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY is not set; App Check cloud requests may be rejected.');
 }
 initializeAppCheck(firebaseApp, {
   provider: new ReCaptchaEnterpriseProvider(siteKey || 'debug-only'),
