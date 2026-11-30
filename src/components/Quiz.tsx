@@ -23,6 +23,7 @@ export interface QuizState {
   index: number;
   question: Question | null;
   phase: Phase;
+  attempt: number;
   outcomes: (Outcome | null)[];
   feedback: Feedback | null;
   hint: {state: 'loading'} | {state: 'ready'; text: string; where: InferenceWhere} | {state: 'error'} | null;
@@ -162,6 +163,7 @@ export function useQuiz(figure: Figure): QuizState {
     index,
     question,
     phase,
+    attempt,
     outcomes,
     feedback,
     hint,
@@ -248,9 +250,16 @@ export function QuestionCard({quiz}: {quiz: QuizState}) {
         <div className="choices" role="group" aria-labelledby="qprompt">
           {question.options.map((opt, i) => {
             const revealed = phase === 'answered';
+            const alreadyTried = quiz.attempt === 2 && quiz.feedback?.given === opt;
             const state = revealed && i === question.answer ? 'is-right' : quiz.feedback?.given === opt ? 'is-given' : '';
             return (
-              <button key={opt} type="button" className={`choice ${state}`} disabled={locked} onClick={() => quiz.answerChoice(i)}>
+              <button
+                key={opt}
+                type="button"
+                className={`choice ${state}`}
+                disabled={locked || alreadyTried}
+                onClick={() => quiz.answerChoice(i)}
+              >
                 <span className="choice__key mono">{String.fromCharCode(65 + i)}</span>
                 {opt}
                 {revealed && i === question.answer && <Icon name="check" size={16} strokeWidth={2.4} />}
@@ -274,6 +283,13 @@ export function QuestionCard({quiz}: {quiz: QuizState}) {
             onChange={(e) => {
               setDraft(e.target.value);
               if (error) setError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                e.currentTarget.form?.requestSubmit();
+              }
             }}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'qerror' : undefined}
