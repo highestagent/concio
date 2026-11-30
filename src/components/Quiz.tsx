@@ -315,7 +315,7 @@ export function QuestionCard({quiz}: {quiz: QuizState}) {
       )}
 
       {error && (
-        <p id="qerror" className="caption" role="alert" style={{color: 'var(--signal-ink)', margin: 0}}>
+        <p id="qerror" className="caption field-error" role="alert">
           {error}
         </p>
       )}

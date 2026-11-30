@@ -85,12 +85,12 @@ export function Tutor({figure, part}: {figure: Figure; part: Part | null}) {
           aria-invalid={inputError ? true : undefined}
           aria-describedby={inputError ? 'ask-error' : undefined}
         />
-        <button type="submit" className="icon-btn" aria-label="Send question" style={{background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)'}}>
+        <button type="submit" className="icon-btn icon-btn--solid" aria-label="Send question">
           <Icon name="arrowRight" />
         </button>
       </form>
       {inputError && (
-        <p id="ask-error" className="caption" style={{color: 'var(--signal-ink)', marginTop: -6}}>
+        <p id="ask-error" className="caption field-error field-error--tight" role="alert">
           {inputError}
         </p>
       )}

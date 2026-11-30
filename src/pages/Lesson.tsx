@@ -212,7 +212,7 @@ export function Lesson({figure}: {figure: Figure}) {
           ) : (
           <>
           <section className="panel panel--tight" aria-labelledby="parts-title">
-            <div className="panel__head" style={{padding: '0 4px 4px'}}>
+            <div className="panel__head panel__head--parts">
               <h2 id="parts-title">Parts</h2>
               <div className="parts__tools">
                 <button
@@ -260,7 +260,7 @@ export function Lesson({figure}: {figure: Figure}) {
                   ))}
                 </dl>
               )}
-              <p className="muted" style={{margin: 0}}>
+              <p className="muted flush">
                 {part.notes}
               </p>
             </section>

@@ -265,7 +265,7 @@ export function GrillPanel({
                 </div>
               </form>
               {replyError && (
-                <p id="grill-reply-error" className="caption" role="alert" style={{color: 'var(--signal-ink)'}}>
+                <p id="grill-reply-error" className="caption field-error" role="alert">
                   {replyError}
                 </p>
               )}
@@ -277,7 +277,7 @@ export function GrillPanel({
             <div className="grill-takeaway">
               {activeNote.takeaway && (
                 <div className="answer">
-                  <span className="mono caption" style={{color: 'var(--probe-ink)'}}>
+                  <span className="mono caption takeaway-eyebrow">
                     Takeaway
                   </span>
                   <p>{activeNote.takeaway}</p>
@@ -322,8 +322,7 @@ export function GrillPanel({
 
               <button
                 type="button"
-                className="btn btn--ghost"
-                style={{alignSelf: 'flex-start'}}
+                className="btn btn--ghost feedback__next"
                 onClick={() => onContinueGrill(activeNote)}
               >
                 Continue grilling
@@ -339,7 +338,7 @@ export function GrillPanel({
           </div>
 
           {notes.length === 0 ? (
-            <p className="muted" style={{margin: 0}}>
+            <p className="muted flush">
               Highlight any passage in the PDF and choose <strong>Grill with AI</strong>. Every session is saved here as
               a numbered note.
             </p>
@@ -416,7 +415,7 @@ export function GrillPanel({
                   }}
                 />
                 {manualError && (
-                  <p className="caption" role="alert" style={{color: 'var(--signal-ink)'}}>
+                  <p className="caption field-error" role="alert">
                     {manualError}
                   </p>
                 )}
@@ -445,7 +444,7 @@ function FigureBuildBanner({state, onDismiss}: {state: FigureBuildState; onDismi
             Cloud · Gemini
           </span>
         </div>
-        <p className="caption" style={{margin: 0}}>
+        <p className="caption flush">
           “{state.topic}”
         </p>
         <ol className="steps">
@@ -475,7 +474,7 @@ function FigureBuildBanner({state, onDismiss}: {state: FigureBuildState; onDismi
             Dismiss
           </button>
         </div>
-        <p className="muted" style={{margin: 0}}>
+        <p className="muted flush">
           Built <strong>{state.title}</strong> from your highlight.
         </p>
         <a href={`#/fig/${state.figureId}`} className="btn btn--primary">
@@ -494,7 +493,7 @@ function FigureBuildBanner({state, onDismiss}: {state: FigureBuildState; onDismi
           Dismiss
         </button>
       </div>
-      <p className="muted" style={{margin: 0}}>
+      <p className="muted flush">
         {state.message}
       </p>
       {state.onGrillFallback && (

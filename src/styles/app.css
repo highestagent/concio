@@ -131,7 +131,7 @@ button {
 
 .modes button[aria-pressed='true'] {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
   font-weight: 700;
 }
 
@@ -205,11 +205,11 @@ button {
 
 .btn--primary {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
 }
 
 .btn--primary:hover {
-  background: #26302c;
+  background: var(--ink-hover);
 }
 
 .btn--secondary {
@@ -242,10 +242,15 @@ button {
   background: var(--sheet);
 }
 
-.icon-btn[aria-pressed='true'] {
+.icon-btn[aria-pressed='true'],
+.icon-btn--solid {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--sheet);
+}
+
+.icon-btn--solid:hover {
+  background: var(--ink-hover);
 }
 
 .icon-btn--sm {
@@ -301,6 +306,10 @@ button {
   gap: var(--s-12);
 }
 
+.panel__head--parts {
+  padding: 0 var(--s-4) var(--s-4);
+}
+
 .panel h2 {
   margin: 0;
   font-family: var(--font-display);
@@ -311,6 +320,32 @@ button {
 
 .muted {
   color: var(--ink-2);
+}
+
+.flush {
+  margin: 0;
+}
+
+.field-error {
+  margin: 0;
+  color: var(--signal-ink);
+}
+
+.field-error--tight {
+  margin-top: -6px;
+}
+
+.takeaway-eyebrow {
+  color: var(--probe-ink);
+}
+
+.lab-textarea {
+  width: 100%;
+  padding: var(--s-12);
+  border: 1px solid var(--ink-3);
+  border-radius: var(--r-control);
+  background: var(--sheet);
+  resize: vertical;
 }
 
 .caption {
@@ -1359,7 +1394,7 @@ a {
 .qlist__icon--correct,
 .qlist__icon--second {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
 }
 
 .qlist__icon--missed {
@@ -1712,7 +1747,7 @@ a {
 
 .sel-btn--grill {
   background: var(--probe);
-  color: #fff;
+  color: var(--sheet);
 }
 
 .sel-btn--grill:hover {
@@ -1803,7 +1838,7 @@ a {
 
 .grill-verdict--solid {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
 }
 
 .grill-verdict--partial {
@@ -1997,7 +2032,7 @@ a {
 .filter-pill[aria-pressed='true'] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--sheet);
   font-weight: 700;
 }
 
@@ -2119,7 +2154,7 @@ a {
 
 .slice-btn[aria-pressed='true'] {
   background: var(--ink);
-  color: #fff;
+  color: var(--sheet);
   font-weight: 700;
 }
 

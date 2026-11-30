@@ -89,7 +89,7 @@ export function Lab({onHome}: {onHome(): void}) {
               rows={6}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              style={{width: '100%', padding: 12, border: '1px solid var(--ink-3)', borderRadius: 4, resize: 'vertical'}}
+              className="lab-textarea"
             />
             <button type="submit" className="btn btn--primary" disabled={state.kind === 'busy'}>
               Build with Gemini
@@ -100,7 +100,7 @@ export function Lab({onHome}: {onHome(): void}) {
               </p>
             )}
             {state.kind === 'error' && (
-              <p className="caption" role="alert" style={{color: 'var(--signal-ink)'}}>
+              <p className="caption field-error" role="alert">
                 {state.message}
               </p>
             )}
