@@ -269,12 +269,12 @@ export function Reader({doc}: {doc: PdfDoc}) {
     <div className="app">
       <header className="topbar">
         <div className="topbar__left">
-          <a href="#/" className="wordmark">
+          <a href="#/library" className="wordmark">
             Concio
           </a>
           <span className="divider-v" aria-hidden="true" />
           <nav aria-label="Breadcrumb" className="breadcrumb">
-            <a href="#/" className="breadcrumb__link">
+            <a href="#/library" className="breadcrumb__link">
               <Icon name="arrowLeft" size={14} />
               Library
             </a>{' '}
