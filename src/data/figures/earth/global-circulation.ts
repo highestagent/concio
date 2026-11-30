@@ -28,12 +28,7 @@ function cellLoop(name, latA, latB, side, color) {
     const lat = (latA + (latB - latA) * t) * D;
     pts.push([side * rIn * Math.cos(lat), rIn * Math.sin(lat), 0]);
   }
-  let cx = 0, cy = 0;
-  pts.forEach((p) => { cx += p[0]; cy += p[1]; });
-  cx /= pts.length; cy /= pts.length;
-  const m = tube(name, pts, 0.042, color);
-  m.geometry.translate(-cx, -cy, 0);
-  m.position.set(cx, cy, 0);
+  tube(name, pts, 0.042, color);
 }
 
 for (const s of [1, -1]) {

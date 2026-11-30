@@ -19,7 +19,7 @@ const __UP = new THREE.Vector3(0, 1, 0);
 const __v = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : p.clone());
 // three-live's sandbox mis-applies setFromUnitVectors called on mesh.quaternion
 // directly, so rotations are computed on a fresh quaternion and copied over.
-const __turn = (from, to) => new THREE.Quaternion().setFromUnitVectors(from, to);
+const __turn = (from, to) => new THREE.Quaternion().setFromUnitVectors(__v(from).normalize(), __v(to).normalize());
 const __orient = (mesh, from, to) => { mesh.quaternion.copy(__turn(from, to)); return mesh; };
 
 function material(color, options) {
@@ -37,11 +37,11 @@ function addMesh(name, geometry, mat, position) {
   return mesh;
 }
 function sphere(name, position, radius, color, options) {
-  return addMesh(name, new THREE.SphereGeometry(radius, 40, 28), options && options.material ? options.material : material(color, options), position);
+  return addMesh(name, new THREE.SphereGeometry(radius, 28, 20), options && options.material ? options.material : material(color, options), position);
 }
 function atom(name, element, position, radius) {
   const r = radius === undefined ? (ATOM_RADIUS[element] || 0.3) : radius;
-  return addMesh(name, new THREE.SphereGeometry(r, 40, 28), material(CPK[element] === undefined ? 0xb7bdba : CPK[element], { roughness: 0.4 }), position);
+  return addMesh(name, new THREE.SphereGeometry(r, 32, 22), material(CPK[element] === undefined ? 0xb7bdba : CPK[element], { roughness: 0.4 }), position);
 }
 function cylinder(name, from, to, radius, color, options) {
   const a = __v(from), b = __v(to);
@@ -62,8 +62,14 @@ function lobe(name, center, direction, length, width, color, opacity) {
   return mesh;
 }
 function tube(name, points, radius, color, options) {
-  const curve = new THREE.CatmullRomCurve3(points.map(__v));
-  return addMesh(name, new THREE.TubeGeometry(curve, Math.max(24, points.length * 12), radius, 12, false), material(color, options));
+  const pts = points.map(__v);
+  const center = new THREE.Vector3();
+  for (let i = 0; i < pts.length; i++) center.add(pts[i]);
+  if (pts.length > 0) center.multiplyScalar(1 / pts.length);
+  const rel = pts.map((p) => p.clone().sub(center));
+  const curve = new THREE.CatmullRomCurve3(rel);
+  const segs = Math.min(96, Math.max(24, rel.length * 4));
+  return addMesh(name, new THREE.TubeGeometry(curve, segs, radius, 10, false), material(color, options), center);
 }
 function arrow(name, from, to, color, radius) {
   const r = radius === undefined ? 0.03 : radius;

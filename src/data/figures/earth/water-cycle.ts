@@ -32,9 +32,7 @@ for (let i = 0; i < 6; i++) {
 }
 
 const riverPts = [[1.2, 0.50, 0.22], [0.82, 0.30, 0.32], [0.32, 0.20, 0.14], [-0.26, -0.04, 0.1]];
-const river = tube('Runoff', riverPts, 0.055, 0x3b6fd9);
-river.geometry.translate(-0.52, -0.24, -0.2);
-river.position.set(0.52, 0.24, 0.2);
+tube('Runoff', riverPts, 0.055, 0x3b6fd9);
 
 box('Aquifer', [0.88, -0.79, 0], [2.26, 0.32, 1.52], 0x264b96);
 arrow('Aquifer_infil1', [0.45, -0.02, 0.78], [0.45, -0.62, 0.78], 0x4d88e5, 0.024);

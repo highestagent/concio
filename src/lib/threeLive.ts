@@ -128,13 +128,32 @@ ${script}
   };
   var meshes = [];
   scene.traverse(function (o) { if (o.isMesh) meshes.push(o); });
+  var basePos = {};
+  for (var i = 0; i < meshes.length; i++) {
+    var m0 = meshes[i];
+    var p = [m0.position.x, m0.position.y, m0.position.z];
+    if (Math.abs(p[0]) + Math.abs(p[1]) + Math.abs(p[2]) < 1e-4 && m0.geometry && typeof m0.geometry.computeBoundingBox === 'function') {
+      m0.geometry.computeBoundingBox();
+      var bb = m0.geometry.boundingBox;
+      if (bb && bb.min && bb.max) {
+        p = [(bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, (bb.min.z + bb.max.z) / 2];
+      }
+    }
+    if (m0.name) basePos[m0.name] = p;
+    m0.__sepRef = p;
+  }
   for (var i = 0; i < meshes.length; i++) {
     var m = meshes[i];
     if (hidden(m.name) && m.parent) { m.parent.remove(m); continue; }
     if (cfg.separate > 0) {
-      m.position.x += (m.position.x - cfg.center[0]) * cfg.separate;
-      m.position.y += (m.position.y - cfg.center[1]) * cfg.separate;
-      m.position.z += (m.position.z - cfg.center[2]) * cfg.separate;
+      var ref = m.__sepRef || [m.position.x, m.position.y, m.position.z];
+      if (m.name && m.name.slice(-5) === '_head') {
+        var stem = m.name.slice(0, -5);
+        if (basePos[stem]) ref = basePos[stem];
+      }
+      m.position.x += (ref[0] - cfg.center[0]) * cfg.separate;
+      m.position.y += (ref[1] - cfg.center[1]) * cfg.separate;
+      m.position.z += (ref[2] - cfg.center[2]) * cfg.separate;
     }
   }
 })();
